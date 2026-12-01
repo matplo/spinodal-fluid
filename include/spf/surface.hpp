@@ -11,6 +11,7 @@
 // Kernels are named functors (docs/device_rules.md, rule 2); the equation of state is called only inside kernels (rule 9).
 #include "spf/config.hpp"
 #include "spf/hydro3d.hpp"
+#include "spf/particlisation/surface.hpp"
 #include "spf/surface_geometry.hpp"
 
 #include <nlohmann/json.hpp>
@@ -484,8 +485,11 @@ class SurfaceFinder {
     std::array<Real, 3> origin{0, 0, 0};  // physical position of interior cell (0, 0, 0)
   };
 
-  SurfaceFinder(const EoS& eos, const ParticlisationParams& prm, const Grid& grid, const std::string& base, const Meta& meta)
-      : eos_(eos), prm_(prm), grid_(grid), base_(base), meta_(meta) {
+  // keep_in_memory: the elements are also (or, with write_files = false, only) collected in host memory; take_surface(q) hands them over after
+  // finish() (decision S38, in-place sampling). write_files = false: no .surface.bin and no .surface.json.
+  SurfaceFinder(const EoS& eos, const ParticlisationParams& prm, const Grid& grid, const std::string& base, const Meta& meta,
+                bool keep_in_memory = false, bool write_files = true)
+      : eos_(eos), prm_(prm), grid_(grid), base_(base), meta_(meta), write_files_(write_files) {
     for (int l = 0; l < 2; ++l)
       for (int c = 0; c < 6; ++c) lev_[l][c] = grid.make_field("surf_level");
     count_ = Kokkos::View<long>("surf_count");
@@ -499,7 +503,8 @@ class SurfaceFinder {
       outs_.push_back(Out{base_});
     }
     for (auto& o : outs_) {
-      if (base_.empty()) continue;  // no files (tests)
+      o.keep_mem = keep_in_memory;
+      if (base_.empty() || !write_files_) continue;  // no files (tests, in-place sampling)
       std::filesystem::path p(o.base + ".surface.bin");
       if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path());
       o.f.open(o.base + ".surface.bin", std::ios::binary | std::ios::trunc);
@@ -736,8 +741,18 @@ class SurfaceFinder {
                           {"wall_surface_s", wall_}};
       for (auto it = extra.begin(); it != extra.end(); ++it) J[it.key()] = it.value();
       o.summary = J;
-      if (!base_.empty()) std::ofstream(o.base + ".surface.json") << J.dump(2) << "\n";
+      if (!base_.empty() && write_files_) std::ofstream(o.base + ".surface.json") << J.dump(2) << "\n";
     }
+  }
+
+  // In-memory elements of output q as a sampler surface (records of 16 doubles, the sidecar = summary(q)); empties the buffer. Valid after finish().
+  particlisation::Surface take_surface(size_t q = 0) {
+    Out& o = outs_.at(q);
+    particlisation::Surface s;
+    s.rec = std::move(o.mem);
+    o.mem = std::vector<Real>();
+    s.meta = o.summary;
+    return s;
   }
 
   // Closure of output q (relative error of E and B), from the summary written by finish().
@@ -748,6 +763,8 @@ class SurfaceFinder {
   struct Out {
     std::string base;
     std::ofstream f;
+    bool keep_mem = false;
+    std::vector<Real> mem;
     long n_initial = 0, n_surface = 0, n_final = 0;
     SurfFlux flux_initial, flux_surface, flux_final, inside, not_emitted, grid_end;
     Real final_w_E = 0.0, final_w_B = 0.0, t_final = 0.0;
@@ -761,6 +778,7 @@ class SurfaceFinder {
   Grid grid_;
   std::string base_;
   Meta meta_;
+  bool write_files_ = true;
   Field3 lev_[2][6];
   SurfBuffer buf_;
   Kokkos::View<long> count_;
@@ -864,6 +882,7 @@ class SurfaceFinder {
   }
 
   static void write(Out& o, const std::vector<Real>& v) {
+    if (o.keep_mem) o.mem.insert(o.mem.end(), v.begin(), v.end());
     if (!o.f.is_open()) return;
     static_assert(std::endian::native == std::endian::little, "surface files are little-endian");
     o.f.write(reinterpret_cast<const char*>(v.data()), static_cast<std::streamsize>(v.size() * sizeof(Real)));

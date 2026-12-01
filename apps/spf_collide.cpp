@@ -16,6 +16,7 @@
 #include "spf/hydro3d.hpp"
 #include "spf/initial_state.hpp"
 #include "spf/observables.hpp"
+#include "spf/particlisation/run.hpp"
 #include "spf/surface.hpp"
 
 #include <sys/resource.h>
@@ -169,6 +170,9 @@ nlohmann::json run_event(const spf::Config& cfg, const EoS& eos, int id, const s
     J["ic_limiter_cells"] = st.limiter_cells;
     J["recovery_failures_initial_state"] = fail_init;
     const bool cell_diag = cfg.get<bool>("run.cell_diagnostics");
+    // decision S38: sample in the same process (surface kept in host memory, the .surface.bin is not written unless particlisation.keep_surface_file)
+    const bool in_place = pp.enabled && cfg.get<bool>("particlisation.sample_in_place");
+    const bool keep_file = cfg.get<bool>("particlisation.keep_surface_file");
     h.track_vacuum = cell_diag;
     // ------------------------------------------------------------ particlisation surface (WP10a): initial slice before the first record
     std::unique_ptr<spf::SurfaceFinder<EoS>> sf;
@@ -184,7 +188,9 @@ nlohmann::json run_event(const spf::Config& cfg, const EoS& eos, int id, const s
                    {"gradient_form", cfg.get<std::string>("gradient.form")}, {"generator", st.generator},
                    {"oscar_path", cfg.get<std::string>("ic.oscar_path")}, {"oscar_time_fm", st.oscar_time_fm}};
       std::string odir = pp.output_dir.empty() ? edir : pp.output_dir;
-      sf = std::make_unique<spf::SurfaceFinder<EoS>>(eos, pp, grid, odir + "/" + event_dir_name(id), meta);
+      if (in_place && pp.method != spf::SurfaceMethod::Isoenergy)
+        throw spf::ConfigError("particlisation.sample_in_place needs particlisation.surface.method = isoenergy (one surface per event)");
+      sf = std::make_unique<spf::SurfaceFinder<EoS>>(eos, pp, grid, odir + "/" + event_dir_name(id), meta, in_place, !in_place || keep_file);
       sf->begin(h);
       tot_ref = h.totals();
       Kokkos::fence();
@@ -339,6 +345,27 @@ nlohmann::json run_event(const spf::Config& cfg, const EoS& eos, int id, const s
                              {"diagnostics", S["diagnostics"]},
                              {"leaving_fractions_relative_to", "state after the initial slice was removed"},
                              {"energy_on_grid_after_initial_slice_GeV", tot_ref.E * v3}, {"baryon_on_grid_after_initial_slice", tot_ref.R * v3}};
+      if (in_place) {
+        const auto t_smp = Clock::now();
+        nlohmann::json SJ = {{"in_place", true}, {"surface_file_written", keep_file}, {"status", "error"}};
+        try {
+          const std::string odir_s = pp.output_dir.empty() ? edir : pp.output_dir;
+          const std::string base_s = odir_s + "/" + event_dir_name(id);
+          if (const int th = cfg.get<int>("sampler.threads"); th > 0) spf::particlisation::set_threads(th);
+          const auto run = spf::particlisation::sample_surface_to_files(cfg, sf->take_surface(0), "in-place", spf::particlisation::corona_path(base_s), edir);
+          SJ["status"] = run.n_failed == 0 ? "ok" : "failed_samples";
+          SJ.update({{"n_samples", run.n_samples}, {"n_failed", run.n_failed}, {"oscar", run.oscar_path}, {"json", run.json_path},
+                     {"sampler_seed", cfg.get<long long>("sampler.seed")}, {"seconds_preparation", run.seconds_preparation},
+                     {"seconds_sampling", run.seconds_sampling}, {"seconds_write", run.seconds_write}, {"B_target", run.B_target}, {"Q_target", run.Q_target}});
+          if (run.n_failed > 0) status = "sampling_failed";
+        } catch (const std::exception& e) {
+          SJ["message"] = e.what();
+          status = "sampling_error";
+        }
+        SJ["wall_s"] = seconds_since(t_smp);
+        J["sampling"] = SJ;
+        J["status"] = status;
+      }
       if (!sf->closed()) std::printf("event %03d: surface not closed at t_max = %.2f fm/c (cells at or above eps_sw remain)\n", id, t_max);
     }
     J["wall_evolve_s"] = wall_evolve;

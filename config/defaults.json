@@ -137,6 +137,8 @@
     "eps_sw_eps_s": 4.0,
     "initial_slice": "auto",
     "final_slice": "auto",
+    "sample_in_place": true,
+    "keep_surface_file": false,
     "corona": {
       "mode": "core_corona",
       "reference_eos": "table_two_phase",
