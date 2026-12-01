@@ -1,0 +1,655 @@
+{
+ "description": "WP10e corona-mode comparison: 3 A GeV central Pb+Pb, SMASH events 0-4 (Stage B pilot, seed 1), dx 0.2 fm, R = 6.62 fm start, K = 10 samples per event, mu_rule rho_matched, CUDA build on the GPU node. Fractions are per final particle (thermal + corona).",
+ "configs": {
+  "core_corona": {
+   "two_phase": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.5001978213006248,
+     "initial_slice": 0.24554535125037039,
+     "surface": 0.2542568274490047,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.5352532442454686,
+     "initial_slice": 0.2058709023782495,
+     "surface": 0.2588758533762817,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.4259679530891676,
+     "initial_slice": 0.24830727692199028,
+     "surface": 0.32572476998884214,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.5148402640845925,
+     "initial_slice": 0.21205795137112232,
+     "surface": 0.27310178454428524,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.5057379144998336,
+     "initial_slice": 0.21632557580456507,
+     "surface": 0.2779365096956014,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 545.64,
+     "p": 159.54000000000002,
+     "n": 196.45999999999998,
+     "pip": 33.980000000000004,
+     "pim": 48.919999999999995,
+     "pi0": 39.739999999999995
+    },
+    "closure_E": -0.011528016801994678,
+    "closure_B": -0.011392041224657735,
+    "chain_dev_E": -0.00562667221803481,
+    "chain_dev_B": -0.005661912516670661,
+    "wall_per_event_s": {
+     "wall_fluid_s": 4.246021617,
+     "wall_surface_s": 0.6966504908,
+     "wall_final_slice_s": 2.7260000000000005e-07,
+     "wall_ic_s": 0.7032965106,
+     "wall_corona_s": 0.3650388006,
+     "wall_sampling_s": 0.0252807346,
+     "wall_sampling_prep_s": 8.2010785324,
+     "wall_total_s": 8.437050197000001
+    },
+    "omega_p_mid": 0.23726807827226237,
+    "surface_spline_fraction_E": 0.9724619813036227,
+    "core_tail_slice_E_over_core_deposit": [
+     0.4721172629057058,
+     0.4223179830237558,
+     0.43154837891333747,
+     0.43115118369391264,
+     0.40110320423467954
+    ]
+   },
+   "maxwell": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.5001007240701636,
+     "initial_slice": 0.24881092098467755,
+     "surface": 0.2510883549451587,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.5347120689124862,
+     "initial_slice": 0.20945895760360292,
+     "surface": 0.2558289734839107,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.4259679530891676,
+     "initial_slice": 0.25342229323850674,
+     "surface": 0.32060975367232564,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.5147896214036427,
+     "initial_slice": 0.21203787496565138,
+     "surface": 0.2731725036307058,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.5056821339195746,
+     "initial_slice": 0.2163020486784489,
+     "surface": 0.2780158174019764,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 545.74,
+     "p": 159.54000000000002,
+     "n": 196.45999999999998,
+     "pip": 34.019999999999996,
+     "pim": 48.96,
+     "pi0": 39.760000000000005
+    },
+    "closure_E": -0.011326669909100326,
+    "closure_B": -0.011170427622836914,
+    "chain_dev_E": -0.005529411084847844,
+    "chain_dev_B": -0.005551587075495809,
+    "wall_per_event_s": {
+     "wall_fluid_s": 4.1064636102000005,
+     "wall_surface_s": 0.6847815928,
+     "wall_final_slice_s": 2.2860000000000002e-07,
+     "wall_ic_s": 0.7500272960000001,
+     "wall_corona_s": 0.40908387199999996,
+     "wall_sampling_s": 0.0239544338,
+     "wall_sampling_prep_s": 8.225233477,
+     "wall_total_s": 8.3003985208
+    },
+    "omega_p_mid": 0.3344664778092539,
+    "surface_spline_fraction_E": 0.9748739706437002,
+    "core_tail_slice_E_over_core_deposit": [
+     0.47211726290570594,
+     0.42231798302375567,
+     0.43154837891333747,
+     0.4311511836939126,
+     0.40110320423467954
+    ]
+   }
+  },
+  "keep": {
+   "two_phase": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.35194630746778516,
+     "final_slice": 0.6480536925322148
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.34820436666265336,
+     "final_slice": 0.6517956333373467
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.37972879094589623,
+     "final_slice": 0.6202712090541038
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.36522814588450697,
+     "final_slice": 0.634771854115493
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.36958089084652945,
+     "final_slice": 0.6304191091534705
+    },
+    "mean_counts": {
+     "N": 541.28,
+     "p": 185.04,
+     "n": 232.16,
+     "pip": 32.2,
+     "pim": 52.64,
+     "pi0": 39.24
+    },
+    "closure_E": -9.910192979939864e-08,
+    "closure_B": 0.006944902445828086,
+    "chain_dev_E": -9.910192979939864e-08,
+    "chain_dev_B": 0.006944902445828086,
+    "wall_per_event_s": {
+     "wall_fluid_s": 11.739794137799999,
+     "wall_surface_s": 3.0410508652000003,
+     "wall_final_slice_s": 1.2577838978,
+     "wall_ic_s": 0.35580273279999997,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.038497912,
+     "wall_sampling_prep_s": 32.289147970399995,
+     "wall_total_s": 21.692860884599998
+    },
+    "omega_p_mid": 0.41416283728054676,
+    "surface_spline_fraction_E": 0.36895450831747234,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "maxwell": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.3513134006830153,
+     "final_slice": 0.6486865993169847
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.34729114904427694,
+     "final_slice": 0.6527088509557231
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.37853008833271995,
+     "final_slice": 0.62146991166728
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.3653626218174207,
+     "final_slice": 0.6346373781825794
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.0,
+     "surface": 0.3697582466213387,
+     "final_slice": 0.6302417533786613
+    },
+    "mean_counts": {
+     "N": 541.6400000000001,
+     "p": 185.07999999999998,
+     "n": 232.11999999999998,
+     "pip": 32.31999999999999,
+     "pim": 52.8,
+     "pi0": 39.32000000000001
+    },
+    "closure_E": -9.775010527009633e-08,
+    "closure_B": 0.007014997158796084,
+    "chain_dev_E": -9.775010527009633e-08,
+    "chain_dev_B": 0.007014997158796084,
+    "wall_per_event_s": {
+     "wall_fluid_s": 11.501637471399999,
+     "wall_surface_s": 2.9977725653999996,
+     "wall_final_slice_s": 1.2476952544,
+     "wall_ic_s": 0.3555893272,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.039466812,
+     "wall_sampling_prep_s": 32.705496072,
+     "wall_total_s": 21.7299016454
+    },
+    "omega_p_mid": 0.6500090203860726,
+    "surface_spline_fraction_E": 0.3715675186499876,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  },
+  "thermal": {
+   "two_phase": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.6703328372051499,
+     "surface": 0.3296671627948502,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.6527965769422245,
+     "surface": 0.34720342305777546,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.6279037630217561,
+     "surface": 0.37209623697824395,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.6377406445215816,
+     "surface": 0.36225935547841825,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.630692541263916,
+     "surface": 0.36930745873608395,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 555.46,
+     "p": 184.11999999999998,
+     "n": 227.68,
+     "pip": 37.94,
+     "pim": 60.06,
+     "pi0": 45.660000000000004
+    },
+    "closure_E": -0.006558980670735004,
+    "closure_B": -0.0065370231310494156,
+    "chain_dev_E": -0.006558980670735004,
+    "chain_dev_B": -0.0065370231310494156,
+    "wall_per_event_s": {
+     "wall_fluid_s": 4.746512046000001,
+     "wall_surface_s": 1.2139755988,
+     "wall_final_slice_s": 3.9466000000000005e-06,
+     "wall_ic_s": 0.34983072339999993,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.0395127084,
+     "wall_sampling_prep_s": 18.2284190612,
+     "wall_total_s": 9.922191948400002
+    },
+    "omega_p_mid": 0.5797939734479148,
+    "surface_spline_fraction_E": 0.973405461998711,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "maxwell": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.6729025970189244,
+     "surface": 0.3270974029810755,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.6551351944214715,
+     "surface": 0.3448648055785285,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.631934779014008,
+     "surface": 0.36806522098599204,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.6376615887518693,
+     "surface": 0.3623384112481308,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.6305955804019482,
+     "surface": 0.3694044195980518,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 555.5799999999999,
+     "p": 184.14000000000001,
+     "n": 227.66,
+     "pip": 37.98,
+     "pim": 60.120000000000005,
+     "pi0": 45.68
+    },
+    "closure_E": -0.006436997648098228,
+    "closure_B": -0.006384898110687505,
+    "chain_dev_E": -0.006436997648098228,
+    "chain_dev_B": -0.006384898110687505,
+    "wall_per_event_s": {
+     "wall_fluid_s": 4.606415248799999,
+     "wall_surface_s": 1.1981695456000003,
+     "wall_final_slice_s": 3.258e-07,
+     "wall_ic_s": 0.3509519056,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.0401599394,
+     "wall_sampling_prep_s": 18.151891003799996,
+     "wall_total_s": 9.905508770800001
+    },
+    "omega_p_mid": 0.524359397338612,
+    "surface_spline_fraction_E": 0.9744140327726537,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  },
+  "thermal_sw2": {
+   "two_phase": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.42846052015261515,
+     "surface": 0.5715394798473848,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.4068747376569526,
+     "surface": 0.5931252623430475,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.3952912621359223,
+     "surface": 0.6047087378640776,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.4146490694848201,
+     "surface": 0.58535093051518,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.4043142012021095,
+     "surface": 0.5956857987978905,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 576.1800000000001,
+     "p": 185.66,
+     "n": 226.34,
+     "pip": 43.96,
+     "pim": 67.61999999999999,
+     "pi0": 52.6
+    },
+    "closure_E": -0.005175117777266094,
+    "closure_B": -0.005205513705912506,
+    "chain_dev_E": -0.005175117777266094,
+    "chain_dev_B": -0.005205513705912506,
+    "wall_per_event_s": {
+     "wall_fluid_s": 9.292264217,
+     "wall_surface_s": 2.2194161848,
+     "wall_final_slice_s": 1.448e-07,
+     "wall_ic_s": 0.3507652272,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.046749504,
+     "wall_sampling_prep_s": 23.729780305,
+     "wall_total_s": 17.3448341552
+    },
+    "omega_p_mid": 0.3432405546419798,
+    "surface_spline_fraction_E": 0.0,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "maxwell": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.4345971923910178,
+     "surface": 0.5654028076089822,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.4143596388066717,
+     "surface": 0.5856403611933284,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.4056796116504855,
+     "surface": 0.5943203883495146,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.4146030556814887,
+     "surface": 0.5853969443185113,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.40426725502504246,
+     "surface": 0.5957327449749575,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 575.8799999999999,
+     "p": 185.66,
+     "n": 226.34,
+     "pip": 43.96,
+     "pim": 67.61999999999999,
+     "pi0": 52.3
+    },
+    "closure_E": -0.005064800200301391,
+    "closure_B": -0.005089807102409446,
+    "chain_dev_E": -0.005064800200301391,
+    "chain_dev_B": -0.005089807102409446,
+    "wall_per_event_s": {
+     "wall_fluid_s": 9.215392514400001,
+     "wall_surface_s": 2.3286387395999997,
+     "wall_final_slice_s": 2.896e-07,
+     "wall_ic_s": 0.351477057,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.047575645400000005,
+     "wall_sampling_prep_s": 23.481037527799998,
+     "wall_total_s": 17.587228666
+    },
+    "omega_p_mid": 0.7566735528820837,
+    "surface_spline_fraction_E": 0.0,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  },
+  "thermal_sw3": {
+   "two_phase": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.5623970126228224,
+     "surface": 0.4376029873771777,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.5410088619879392,
+     "surface": 0.4589911380120609,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.5219417475728154,
+     "surface": 0.4780582524271845,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.5369212059646178,
+     "surface": 0.4630787940353822,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.5283178902627916,
+     "surface": 0.4716821097372083,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 565.0799999999999,
+     "p": 184.96,
+     "n": 227.03999999999996,
+     "pip": 40.7,
+     "pim": 63.660000000000004,
+     "pi0": 48.72
+    },
+    "closure_E": -0.005770190521161145,
+    "closure_B": -0.006159314639717358,
+    "chain_dev_E": -0.005770190521161145,
+    "chain_dev_B": -0.006159314639717358,
+    "wall_per_event_s": {
+     "wall_fluid_s": 6.042355302400001,
+     "wall_surface_s": 1.6353708308000006,
+     "wall_final_slice_s": 1.9580000000000002e-07,
+     "wall_ic_s": 0.35100189700000006,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.0427849872,
+     "wall_sampling_prep_s": 19.286663811399997,
+     "wall_total_s": 12.2106263048
+    },
+    "omega_p_mid": 0.5816269635269463,
+    "surface_spline_fraction_E": 0.8279783543803696,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "maxwell": {
+    "n_events": 5,
+    "particle_fraction": {
+     "corona": 0.0,
+     "initial_slice": 0.562581085405907,
+     "surface": 0.437418914594093,
+     "final_slice": 0.0
+    },
+    "energy_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.542108633717467,
+     "surface": 0.4578913662825331,
+     "final_slice": 0.0
+    },
+    "baryon_fraction_sampled": {
+     "corona": 0.0,
+     "initial_slice": 0.5244174757281553,
+     "surface": 0.4755825242718446,
+     "final_slice": 0.0
+    },
+    "flux_fraction_E": {
+     "corona": 0.0,
+     "initial_slice": 0.5368491083812995,
+     "surface": 0.4631508916187005,
+     "final_slice": 0.0
+    },
+    "flux_fraction_B": {
+     "corona": 0.0,
+     "initial_slice": 0.5282390761650606,
+     "surface": 0.4717609238349394,
+     "final_slice": 0.0
+    },
+    "mean_counts": {
+     "N": 565.5,
+     "p": 184.96,
+     "n": 227.03999999999996,
+     "pip": 40.720000000000006,
+     "pim": 63.68000000000001,
+     "pi0": 49.099999999999994
+    },
+    "closure_E": -0.005637128633047524,
+    "closure_B": -0.006011059322839019,
+    "chain_dev_E": -0.005637128633047524,
+    "chain_dev_B": -0.006011059322839019,
+    "wall_per_event_s": {
+     "wall_fluid_s": 6.0813102688,
+     "wall_surface_s": 1.6593780001999998,
+     "wall_final_slice_s": 1.67e-07,
+     "wall_ic_s": 0.350347071,
+     "wall_corona_s": 0.0,
+     "wall_sampling_s": 0.044887365400000004,
+     "wall_sampling_prep_s": 19.2616773076,
+     "wall_total_s": 12.181395853999998
+    },
+    "omega_p_mid": 0.3859852884243128,
+    "surface_spline_fraction_E": 0.8319486741355487,
+    "core_tail_slice_E_over_core_deposit": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  }
+ }
+}
