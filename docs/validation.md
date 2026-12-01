@@ -1458,3 +1458,50 @@ S24 costs 1.5 s per event (1.2e6 elements, 16 threads) in the preparation; the 1
 | G5.ctest | `ctest --preset cpu-serial` (spf_tests, spf_info) at the commit of this section | 2 of 2 passed; spf_tests 128 test cases passed, 823495 assertions, 823479 passed, 16 failed (all inside test cases declared `may_fail` / `should_fail`: T4.1, T4.2, T4.4, T4.5, T4.5b, T8.5b, T10a.1, T10a.4, T10a.5; unchanged from the branches) | 0 unexpected failures | pass | cpu-serial |
 | G5.ctest | `ctest --preset cpu-openmp`, OMP_NUM_THREADS = 16 | 2 of 2 passed; same counts (128 test cases, 823495 assertions, 16 failed in declared expected-failure cases) | 0 unexpected failures | pass | cpu-openmp |
 | G5.ctest | `ctest --preset cuda-turing75` on the GPU node, and the end-to-end run there | **not run: the GPU job was not approved in this session; to be run by the reviewer** (command: `docs/running_collisions.md` Sect. 1 for the build, then `tools/particlisation/g5_endtoend.sh build/cuda-turing75 <oscar> 0 5 10 16`) | - | not run | cuda-turing75 |
+
+## WP10e - switchable corona treatment, decision S31 (2026-11-26, results committed 2026-11-30)
+
+Key `particlisation.corona.mode` (`core_corona`* / `thermal` / `keep`), format in `docs/particlisation_format.md` Sect. 9.
+
+### Acceptance tests (doctest, `spf_tests -tc="C*"`, CUDA Release build on the GPU node; full suite also cpu-serial and cpu-openmp)
+
+- [C1] 416 hadrons: core 255, corona 161; |dE|/E 5.41e-15, |dPz|/E 1.97e-17, dB 0, dQ 0; deposited core B 255 (core hadrons 255), E relative deviation 1.77e-15
+- [C2] corona files of the two-phase and Maxwell runs byte-identical: 1 (161 corona hadrons); in-process split vs Serial reference list: 0 differing hadrons; closest hadron to eps_sw: 5.67e-03 relative
+- [C3] chain deviation (corona + elements + inside - all hadrons) / all hadrons: E -3.958e-02, B -3.958e-02; surface-file closure E -6.457e-02, B -6.458e-02; core share of E 0.613
+- [C4] 4 samples: thermal B and Q at the targets in every sample (violations 0); event B 399 = thermal 238 + corona 161; deposited event B 416.000 (difference -17.00, closure-allowed 17.47); corona block 161 hadrons, indices [323, 484)
+- [C5] dx = 0.2 fm: keep + final slice closure E -5.323e-03 B -3.873e-03 (final slice 1390054 elements, weights E 0.5065 B 0.5062); thermal closure E -1.345e-02 B -1.287e-02
+- [C6] eps_sw = 3 eps_s: 66361 elements, spline-flagged 0 of 66361; corona 79 hadrons; sample 0: 525 particles, B 321 (target 321)
+- [C6] eps_sw = 2 eps_s: 102464 elements, spline-flagged 0 of 102464; corona 41 hadrons; sample 0: 565 particles, B 361 (target 361)
+
+All 6 cases, 48 assertions pass. Full suite: cuda-turing75 2/2 (re-run 2026-11-30 with the default temporary directory; the first run set TMPDIR to the job directory and 5 cases failed with file-system errors), cpu-openmp 2/2 (16 threads).
+C3: the chain deviation of the synthetic test state (-4 %) is the closure of its coarse test grid; C5: the weighted final slice closes E to -5.3e-3 at dx = 0.2 fm (thermal: -1.3e-2).
+
+### Comparison on collision events
+
+3 A GeV central Pb+Pb, SMASH events 0-4 of the Stage B pilot (seed 1), dx = 0.2 fm, start time R = 6.62 fm, K = 10 samples per event, `sampler.mu_rule = rho_matched`, CUDA build
+(`tools/particlisation/corona_job.sh`, `corona_modes.sh`, `corona_analyse.py`; numbers in `tools/data/corona/corona_modes_summary.json`). Shares of the final particles:
+
+| mode | EoS | corona | initial slice | surface | final slice | closure E | closure B | GPU fluid + surface per event [s] |
+|---|---|---|---|---|---|---|---|---|
+| core_corona | two_phase | 50.0 % | 24.6 % | 25.4 % | 0.0 % | -1.15e-02 | -1.14e-02 | 4.2 + 0.7 |
+| core_corona | maxwell | 50.0 % | 24.9 % | 25.1 % | 0.0 % | -1.13e-02 | -1.12e-02 | 4.1 + 0.7 |
+| thermal | two_phase | 0.0 % | 67.0 % | 33.0 % | 0.0 % | -6.56e-03 | -6.54e-03 | 4.7 + 1.2 |
+| thermal | maxwell | 0.0 % | 67.3 % | 32.7 % | 0.0 % | -6.44e-03 | -6.38e-03 | 4.6 + 1.2 |
+| keep | two_phase | 0.0 % | 0.0 % | 35.2 % | 64.8 % | -9.91e-08 | 6.94e-03 | 11.7 + 3.0 |
+| keep | maxwell | 0.0 % | 0.0 % | 35.1 % | 64.9 % | -9.78e-08 | 7.01e-03 | 11.5 + 3.0 |
+| thermal_sw3 | two_phase | 0.0 % | 56.2 % | 43.8 % | 0.0 % | -5.77e-03 | -6.16e-03 | 6.0 + 1.6 |
+| thermal_sw3 | maxwell | 0.0 % | 56.3 % | 43.7 % | 0.0 % | -5.64e-03 | -6.01e-03 | 6.1 + 1.7 |
+| thermal_sw2 | two_phase | 0.0 % | 42.8 % | 57.2 % | 0.0 % | -5.18e-03 | -5.21e-03 | 9.3 + 2.2 |
+| thermal_sw2 | maxwell | 0.0 % | 43.5 % | 56.5 % | 0.0 % | -5.06e-03 | -5.09e-03 | 9.2 + 2.3 |
+
+- **core_corona does not reduce the dilution:** the 1 fm Gaussians of the core hadrons put 40-47 % of the core energy into cells below eps_sw, which are emitted at t_init
+  as before; only about a quarter of the particles come from the iso-energy surface.
+- **Lower switching densities** raise the surface share to 44 % (3 eps_s) and 57 % (2 eps_s), and move the surface out of the coexistence (spline) region: share of the surface energy flux in it
+  97 % (4 eps_s), 83 % (3 eps_s), 0 % (2 eps_s).
+- The SMASH corona contains resonances (Delta, N*, ...): they decay only in the afterburner (WP10c).
+- The mid-rapidity proton fluctuation (scaled variance) and the proton pair correlation of 5 events show no consistent ordering between the equations of state; 5 events are too few to conclude.
+
+![corona modes](figures/corona_modes.png)
+
+*(a) Share of final particles by origin for each mode (two-phase EoS; Maxwell within 0.7 percentage points). (b) Surface share versus switching density for both EoS (thermal mode) and
+share of the surface energy flux inside the coexistence region.*
