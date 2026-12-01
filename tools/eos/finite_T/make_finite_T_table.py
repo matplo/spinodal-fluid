@@ -546,6 +546,45 @@ def write_reference(testdir=None):
     print("wrote finite_T_reference.json:", [round(q["vs2_python"], 5) for q in sp_pts])
 
 
+def crossover_cell_points(t):
+    """cell centres of a table at which the doctest checks v_s^2 > 0: rho >= rho_s and both lattice eps of the cell on or above the cold curve
+    of both rho columns (indices i, j of the lower-left node)."""
+    C_EPS = M_N/1000.0*RHO_S; pts = []
+    for j in range(t.ny - 1):
+        if j*t.dy < 1.0: continue
+        em = max(t.emin[j], t.emin[j + 1])
+        for i in range(t.nx - 1):
+            if i*t.dx*C_EPS >= em: pts.append((i, j))
+    return pts
+
+
+def write_reference_crossover(testdir=None):
+    """data/eos/test/crossover_reference.json: 5 lattice points of eos_crossover_test and v_s^2 (Python port of the bicubic reader) at every cell
+    centre of crossover_cell_points (minimum and its location, number of points) for tests/test_eos_crossover.cpp."""
+    import check_tables as C
+    testdir = testdir or os.path.join(ROOT, "data", "eos", "test"); t = C.Tab(os.path.join(testdir, "eos_crossover_test"))
+    rng = np.random.default_rng(12345); pts = []
+    ix_ok = [(i, j) for i in range(2, t.nx - 2) for j in range(2, t.ny - 2) if i*t.dx*C.EPS_S > t.emin[j] + 0.5 and t.F["T"][i, j] > 0.001]
+    for k in rng.choice(len(ix_ok), 5, replace=False):
+        i, j = ix_ok[k]
+        pts.append(dict(table="eos_crossover_test", ix=int(i), iy=int(j), eps_GeV_fm3=i*t.dx*C.EPS_S, rho_fm3=j*t.dy*C.RHO_S, p0=float(t.F["p0"][i, j]),
+                        T=float(t.F["T"][i, j]), mu=float(t.F["mu"][i, j]), s=float(t.F["s"][i, j])))
+    nodes = [(i, j) for j in range(t.ny) if j*t.dy >= 1.0 for i in range(t.nx) if i*t.dx*C.EPS_S >= t.emin[j]]
+    ni = np.array([q[0] for q in nodes]); nj = np.array([q[1] for q in nodes]); vn, _ = t.vs2_h(ni*t.dx*C.EPS_S, nj*t.dy*C.RHO_S); kn = int(np.argmin(vn))
+    cp = crossover_cell_points(t); ii = np.array([q[0] for q in cp]); jj = np.array([q[1] for q in cp])
+    v, _ = t.vs2_h((ii + 0.5)*t.dx*C.EPS_S, (jj + 0.5)*t.dy*C.RHO_S); k = int(np.argmin(v))
+    out = dict(description="Reference values written by tools/eos/finite_T/make_finite_T_table.py (write_reference_crossover); units GeV, fm; v_s^2 from the "
+                           "Python port of the bicubic reader (tools/eos/finite_T/check_tables.py) at the cell centres with rho >= rho_s whose four nodes are on or "
+                           "above the cold curve", lattice_points=pts,
+               vs2_cells=dict(n_points=int(len(cp)), min=float(v[k]), min_eps_GeV_fm3=float((ii[k] + 0.5)*t.dx*C.EPS_S), min_rho_fm3=float((jj[k] + 0.5)*t.dy*C.RHO_S),
+                              n_nonpositive=int((v <= 0).sum())),
+               vs2_nodes=dict(n_points=int(len(nodes)), min=float(vn[kn]), min_eps_GeV_fm3=float(ni[kn]*t.dx*C.EPS_S), min_rho_fm3=float(nj[kn]*t.dy*C.RHO_S),
+                              n_nonpositive=int((vn <= 0).sum())))
+    with open(os.path.join(testdir, "crossover_reference.json"), "w") as f:
+        json.dump(out, f, indent=1)
+    print("wrote crossover_reference.json:", out["vs2_cells"], out["vs2_nodes"])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stage", choices=["canonical", "maxwell", "kinks", "tables", "reference", "all"])
@@ -566,6 +605,7 @@ def main(argv=None):
         if a.stage in ("canonical", "all"): stage_canonical(a.work, a.dy, a.nproc)
         if a.stage in ("kinks", "all"): stage_kinks_single(a.work, a.nproc)
         if a.stage in ("tables", "all"): stage_tables(a.work, a.work, a.dx, a.dy, a.test_dx, a.test_dy, nproc=a.nproc)
+        if a.model == "crossover" and a.stage in ("tables", "all", "reference"): write_reference_crossover()
         return 0
     if a.stage in ("canonical", "all"): stage_canonical(a.work, a.dy, a.nproc)
     if a.stage in ("maxwell", "all"): stage_maxwell(a.work, a.nproc)
