@@ -6,6 +6,8 @@
 set -eo pipefail
 NEV=${NEV:-5}; NS=${NS:-10}
 W=$PWD
+archive_out() { cd "$W"; tar czf d1_out.tar.gz d1_out 2>/dev/null || true; }
+trap archive_out EXIT
 git clone -q --branch "$SPF_BRANCH" "$SPF_REPO" repo
 cd repo
 mkdir -p data/eos/generated
@@ -67,5 +69,3 @@ nproc > $OUT/nproc.txt; git rev-parse HEAD > $OUT/head.txt
 cd $W
 # keep only small files
 find $OUT -name 'smash_out' -prune -o -type f -size +60M -print
-tar czf d1_out.tar.gz -C $W d1_out
-ls -lh d1_out.tar.gz
