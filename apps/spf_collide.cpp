@@ -53,14 +53,17 @@ std::string event_dir_name(int id) {
   return b;
 }
 
-// eos.table_path empty: take it from eos.table_path_two_phase / eos.table_path_maxwell according to eos.model; relative paths are
+// eos.table_path empty: take it from eos.table_path_two_phase / eos.table_path_maxwell / eos.table_path_crossover according to eos.model; relative paths are
 // resolved against the source directory (the tables of data/eos/generated live there).
 void resolve_eos_paths(spf::Config& cfg, const std::string& src) {
   const spf::EosModel m = spf::eos_model_from_config(cfg);
   auto absolutise = [&](const std::string& p) { return (!p.empty() && p[0] != '/') ? src + "/" + p : p; };
   if (spf::eos_model_uses_table(m)) {
     std::string p = cfg.get<std::string>("eos.table_path");
-    if (p.empty()) p = cfg.get<std::string>(m == spf::EosModel::table_two_phase ? "eos.table_path_two_phase" : "eos.table_path_maxwell");
+    if (p.empty())
+      p = cfg.get<std::string>(m == spf::EosModel::table_two_phase   ? "eos.table_path_two_phase"
+                               : m == spf::EosModel::table_crossover ? "eos.table_path_crossover"
+                                                                     : "eos.table_path_maxwell");
     cfg.set_from_string("eos.table_path=" + nlohmann::json(absolutise(p)).dump());
   }
 }

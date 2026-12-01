@@ -11,6 +11,11 @@ Stages (each writes into --work, default data/eos/generated):
               eos_two_phase, eos_maxwell (full lattice) and the reduced test pair (step 0.2 in x, 0.08 in y)
   all         the three stages
 
+Models (option --model, WP11): two_phase (default; the WP2b pair eos_two_phase / eos_maxwell, unchanged), crossover (eos_crossover.Crossover, decision S35:
+no matching densities, no kink nodes, no Maxwell partner; canonical_crossover.npz -> eos_crossover) and cp (critical-point family, decision S36:
+eos2b.TwoPhase with the plasma matching-density floor --B-f; canonical_<name>.npz -> <name>, no Maxwell partner; --name, e.g. eos_cp_Tc120).
+For the cp model the T grid is refined around --tc-refine (MeV) as it is around 142.5 MeV for the two-phase table.
+
 Inversion: for every rho column f(T) is interpolated between the T nodes by the cubic Hermite polynomial with f' = -s (nodes carry f and s);
 eps_H(T) = f_H - T f_H' is solved for the lattice value by bisection inside the bracketing interval (the node values eps(T_i) = f_i + T_i s_i
 are checked to be strictly increasing); mu by the cubic Hermite polynomial with dmu/dT = -ds/drho; s = -f_H'; p0 = mu rho - f_H.  Below the cold curve every field is
@@ -40,15 +45,28 @@ def t_grid():
     parts = [np.arange(0.0, 4.0, 0.05), np.arange(4.0, 10.0, 0.1), np.arange(10.0, 100.0, 0.25), np.arange(100.0, 130.0, 0.0625),
              np.arange(130.0, 142.0, 0.025), np.arange(142.0, 143.0, 0.01), np.arange(142.3, 142.6, 0.0025), np.arange(143.0, 160.0, 0.05), np.arange(160.0, 200.0, 0.125),
              np.arange(200.0, 250.01, 1.0)]
+    if SPEC.get("tc_refine") is not None:      # cp family: the same refinement around the critical point of the member
+        tc = float(SPEC["tc_refine"]); parts += [np.arange(tc - 12.0, tc - 0.5, 0.025), np.arange(tc - 0.5, tc + 0.5, 0.01), np.arange(tc - 0.2, tc + 0.1, 0.0025)]
     return np.unique(np.round(np.concatenate(parts), 6))
 
 
 _M = None
+SPEC = dict(model="two_phase", name="two_phase", B_f=None, L0=None, tc_refine=None)    # set by main() (--model, --name, --B-f, --L0, --tc-refine)
 def _model():
     global _M
     if _M is None:
-        _M = E.TwoPhase(COEX)
+        if SPEC["model"] == "crossover":
+            import eos_crossover as XC
+            _M = XC.Crossover(**({} if SPEC["L0"] is None else dict(L0=SPEC["L0"])))
+        elif SPEC["model"] == "cp":
+            _M = E.TwoPhase(COEX, B_f=SPEC["B_f"])
+        else:
+            _M = E.TwoPhase(COEX)
     return _M
+
+
+def _canon_name():
+    return "canonical_two_phase.npz" if SPEC["model"] == "two_phase" else "canonical_" + SPEC["name"][4:] + ".npz"
 
 
 def _canon_row(args):
@@ -61,7 +79,7 @@ def stage_canonical(work, dy, nproc, Tg=None):
     """f, mu, s on the T grid for every lattice rho; rows already present in canonical_two_phase.npz are kept (incremental)."""
     Tg = t_grid() if Tg is None else np.asarray(Tg, float)
     y = np.arange(int(round(16.0/dy)) + 1)*dy; rho = y*RHO_S
-    path = os.path.join(work, "canonical_two_phase.npz"); old = dict(np.load(path)) if os.path.exists(path) else None
+    path = os.path.join(work, _canon_name()); old = dict(np.load(path)) if os.path.exists(path) else None
     have = set(np.round(old["T"], 6)) if old is not None else set()
     new = np.array([T for T in Tg if round(float(T), 6) not in have])
     t0 = time.time()
@@ -242,6 +260,18 @@ def kink_lists(M, y, hull_T=None, r1=None, r2=None, Tmax=250.0):
     return out, hl
 
 
+def stage_kinks_single(work, nproc):
+    """matching-density kink nodes of a model without Maxwell partner (cp family); the crossover model has none (empty file)."""
+    z = np.load(os.path.join(work, _canon_name())); y = z["y"]; M = _model()
+    ab = kink_lists(M, y)[0] if hasattr(M, "ab") else []; t0 = time.time()
+    with mp.get_context("fork").Pool(nproc) as pool:
+        R = pool.map(_kink_two_phase, [(T, y[j]) for T, j, kind in ab], chunksize=1) if ab else []
+    keys = ("f", "mu", "s", "dmuL", "dmuR")
+    np.savez(os.path.join(work, "kinks_" + SPEC["name"][4:] + ".npz"), T=np.array([a[0] for a in ab], float), j=np.array([a[1] for a in ab], int),
+             **{k: np.array([r[k] for r in R], float) for k in keys})
+    print(f"kinks ({SPEC['name']}): {len(ab)} matching-density kinks; {time.time()-t0:.0f} s")
+
+
 def stage_kinks(work, nproc):
     z = np.load(os.path.join(work, "canonical_two_phase.npz")); y = z["y"]; zm = np.load(os.path.join(work, "canonical_maxwell.npz"))
     ok = np.isfinite(zm["hull"][:, 0]); hT, r1, r2 = zm["T"][ok], zm["hull"][ok, 0], zm["hull"][ok, 1]
@@ -420,8 +450,41 @@ def refine_flagged(zz, dm, kc, arrs, dx, nx, name, nproc, thr=1e-6):
                 halving_change_max_unrefined_nodes=rest, max_energy_residual_of_refined=worst)
 
 
+DESC_OTHER = {
+    "crossover": "Finite-temperature crossover equation of state (decision S35): same pure phases as eos_two_phase, pressure p_H + Phi(p_Q - p_H) with Phi the "
+                 "smooth maximum convolved with a compact triweight kernel (half width L0) at all densities and temperatures, no first-order transition "
+                 "(docs/eos_finite_T.md, section 7), p0, T, mu, s on the (eps/eps_s, rho/rho_s) lattice.",
+    "cp": "Critical-point family member (decision S36): construction of eos_two_phase with the plasma matching-density floor B_f = %s rho_s "
+          "(docs/eos_finite_T.md, section 8), p0, T, mu, s on the (eps/eps_s, rho/rho_s) lattice."}
+
+
 def stage_tables(work, outdir, dx, dy, tdx, tdy, only_test=False, use_kinks=True, refine=True, nproc=16):
     os.makedirs(outdir, exist_ok=True); meta = {}
+    if SPEC["model"] != "two_phase":
+        z = dict(np.load(os.path.join(work, _canon_name()))); dm = dmu_dT_two_phase(z); name = SPEC["name"]
+        desc = DESC_OTHER[SPEC["model"]] % (() if SPEC["model"] == "crossover" else (repr(SPEC["B_f"]),))
+        tasks = [(False, dx, dy)] if only_test else [(False, dx, dy), (True, tdx, tdy)]
+        for test, ddx, ddy in tasks:
+            stride = int(round(ddy/(z["y"][1] - z["y"][0]))); zz = dict(z)
+            for k in ("y", "f", "mu", "s"):
+                zz[k] = z[k][..., ::stride] if k != "y" else z[k][::stride]
+            nx = int(round(40.0/ddx)) + 1
+            kc = _kink_columns(work, name[4:], stride) if use_kinks else None
+            t0 = time.time(); dms = dm[:, ::stride]; P0, TT, MM, SS, emin, diag = build_arrays(zz, ddx, nx, dms, kc)
+            if refine:
+                diag["refinement"] = refine_flagged(zz, dms, kc, (P0, TT, MM, SS, emin), ddx, nx, name, nproc)
+                print(name, "test" if test else "full", diag["refinement"])
+            stem = os.path.join(outdir if not test else os.path.join(ROOT, "data", "eos", "test"), name + ("_test" if test else ""))
+            os.makedirs(os.path.dirname(stem), exist_ok=True)
+            params = dict(_model().p); params = {k: (list(v) if isinstance(v, tuple) else v) for k, v in params.items()}
+            h = write_table(stem, P0, TT, MM, SS, emin, x0=0.0, dx=ddx, y0=0.0, dy=ddy, rho_s=RHO_S, m_N=M_N/1000.0,
+                            description=desc + (" REDUCED TEST LATTICE for CI (step %g in x, %g in y)." % (ddx, ddy) if test else ""),
+                            extra={"tool": "tools/eos/finite_T/make_finite_T_table.py", "construction": SPEC["model"], "parameters": params,
+                                   "T_grid_points": int(len(z["T"])), "T_max_MeV": float(z["T"][-1]), "kink_nodes": bool(use_kinks),
+                                   "exact_refinement": diag.get("refinement")})
+            meta[os.path.basename(stem)] = dict(diag, sha256=h["sha256"], nx=nx, ny=len(zz["y"]), seconds=round(time.time() - t0, 1))
+            print(stem, meta[os.path.basename(stem)])
+        return meta
     z2 = dict(np.load(os.path.join(work, "canonical_two_phase.npz"))); dm2 = dmu_dT_two_phase(z2)
     for name, can in (("eos_two_phase", "canonical_two_phase.npz"), ("eos_maxwell", "canonical_maxwell.npz")):
         z = dict(np.load(os.path.join(work, can))); dm = dm2 if name == "eos_two_phase" else dmu_dT_maxwell(z, dm2)
@@ -490,7 +553,20 @@ def main(argv=None):
     ap.add_argument("--nproc", type=int, default=16)
     ap.add_argument("--dx", type=float, default=0.05); ap.add_argument("--dy", type=float, default=0.02)
     ap.add_argument("--test-dx", type=float, default=0.2); ap.add_argument("--test-dy", type=float, default=0.08)
+    ap.add_argument("--model", choices=["two_phase", "crossover", "cp"], default="two_phase")
+    ap.add_argument("--name", default=None, help="table stem for --model cp (default eos_cp); crossover: eos_crossover")
+    ap.add_argument("--B-f", dest="B_f", type=float, default=None, help="cp: plasma matching-density floor [rho_s]")
+    ap.add_argument("--L0", type=float, default=None, help="crossover: kernel half width [MeV/fm^3] (default eos_crossover.DEFAULT_PARAMS)")
+    ap.add_argument("--tc-refine", dest="tc_refine", type=float, default=None, help="cp: refine the T grid around this T [MeV]")
     a = ap.parse_args(argv); os.makedirs(a.work, exist_ok=True)
+    SPEC.update(model=a.model, B_f=a.B_f, L0=a.L0, tc_refine=a.tc_refine,
+                name={"two_phase": "eos_two_phase", "crossover": "eos_crossover"}.get(a.model, a.name or "eos_cp"))
+    if a.model == "cp" and a.B_f is None: ap.error("--model cp needs --B-f")
+    if a.model != "two_phase":
+        if a.stage in ("canonical", "all"): stage_canonical(a.work, a.dy, a.nproc)
+        if a.stage in ("kinks", "all"): stage_kinks_single(a.work, a.nproc)
+        if a.stage in ("tables", "all"): stage_tables(a.work, a.work, a.dx, a.dy, a.test_dx, a.test_dy, nproc=a.nproc)
+        return 0
     if a.stage in ("canonical", "all"): stage_canonical(a.work, a.dy, a.nproc)
     if a.stage in ("maxwell", "all"): stage_maxwell(a.work, a.nproc)
     if a.stage in ("kinks", "all"): stage_kinks(a.work, a.nproc)

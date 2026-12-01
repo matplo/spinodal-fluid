@@ -7,7 +7,7 @@
 
 namespace spf {
 
-enum class EosModel { ideal, gamma_law, cold_thermal_two_phase, cold_thermal_maxwell, table_two_phase, table_maxwell };
+enum class EosModel { ideal, gamma_law, cold_thermal_two_phase, cold_thermal_maxwell, table_two_phase, table_maxwell, table_crossover };
 
 inline EosModel parse_eos_model(const std::string& s) {
   if (s == "ideal") return EosModel::ideal;
@@ -16,6 +16,7 @@ inline EosModel parse_eos_model(const std::string& s) {
   if (s == "cold_thermal_maxwell") return EosModel::cold_thermal_maxwell;
   if (s == "table_two_phase") return EosModel::table_two_phase;
   if (s == "table_maxwell") return EosModel::table_maxwell;
+  if (s == "table_crossover") return EosModel::table_crossover;
   throw ConfigError("unknown eos.model '" + s + "'");
 }
 
@@ -27,6 +28,7 @@ inline const char* eos_model_name(EosModel m) {
     case EosModel::cold_thermal_maxwell: return "cold_thermal_maxwell";
     case EosModel::table_two_phase: return "table_two_phase";
     case EosModel::table_maxwell: return "table_maxwell";
+    case EosModel::table_crossover: return "table_crossover";
   }
   return "";
 }
