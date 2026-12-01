@@ -67,6 +67,10 @@ interaction with `# interaction in n out m ... type T` followed by incoming and 
 from the start list (ID = row number of the input) through collisions and decays to label the final particles as
 thermal / corona / mixed.
 
-## 7. Not yet done
+## 7. Status
 
-Everything else of D1: runner, tests A1-A5, GPU runs, validation section, decision rows S32-S34 (reserved).
+Written but NOT yet run (SMASH lives on the GPU node; the GPU job was never accepted, see the report of the package):
+`tools/afterburner/spf_afterburner.py` (runner), `test_afterburner.py` (A1-A3), `analyse_d1.py` (A4), `d1_job.sh` (one job: build, spf_collide,
+spf_sample, afterburner); config block `afterburner` in `config/defaults.json`. The pure-Python parts (OSCAR reader/writer, collisions-file parser,
+origin tracing, SMASH config writer) were smoke-tested on synthetic input only. Not done: measured tests, validation section D1, decision rows
+S32-S34 (reserved), user instructions. SMASH 3.4.2's default `input/particles.txt` has the deuteron commented out, so no deuterons are formed.
