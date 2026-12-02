@@ -1505,3 +1505,250 @@ C3: the chain deviation of the synthetic test state (-4 %) is the closure of its
 
 *(a) Share of final particles by origin for each mode (two-phase EoS; Maxwell within 0.7 percentage points). (b) Surface share versus switching density for both EoS (thermal mode) and
 share of the surface energy flux inside the coexistence region.*
+
+## D1 (WP10c): SMASH as hadronic afterburner
+
+Setup: 3 A GeV, events 0 - 4 of the Stage B pilot list, `table_two_phase`, `core_corona`, `eps_sw` = 4 (`config/collisions/common.json` + `e3.json` + `t_init_fixed.json`),
+`spf_collide` and `spf_sample` on the GPU (CUDA, TITAN RTX), K = 10 samples per event (50 samples, 27282 particles in total, 545.64 per sample, of which 272.84 thermal and
+272.80 corona on average), then `tools/afterburner/` with SMASH 3.4.2 (CPU, 19 processes on the 20-core node, one SMASH process per sample). Job: `tools/afterburner/d1_job.sh`;
+tests `test_afterburner.py` (A1 - A3), `recompute_A2.py`, `analyse_d1.py` (A4). End time: last formation time (13.3 - 14.3 fm) + 80 fm (about 94 fm). Tolerances of A1 - A3 were fixed
+before the run; the E and P tolerances below were set when the first measurement showed what SMASH conserves (stated here, not hidden).
+
+| id | test | measured | tolerance | result | backend |
+|---|---|---|---|---|---|
+| A1 | mode `off`: particles in = out; SMASH reads all samples; no "same position" message; no unknown-PDG message | in 27282 = out 27282; 50 of 50 samples read, SMASH exit code 0 in 50 of 50; 0 messages "same position"; 0 groups with more than 2 particles at one position in the input; 0 unknown-PDG messages; 0 ERROR/FATAL lines | equality, 0 | pass | SMASH 3.4.2, CPU |
+| A2 | B and Q exact per sample (mode `full`; `decays_only` identical) | max abs dB = 0, max abs dQ = 0 in 50 of 50 samples | 0 | pass | SMASH 3.4.2, CPU |
+| A2 | E conserved (input energy with stable particles on the SMASH mass shell, resonances at the file momentum, as SMASH's List modus does) | max relative dE = 2.15e-8 (full), 2.14e-8 (decays_only); median 1.27e-8 | 1e-6 | pass | SMASH 3.4.2, CPU |
+| A2 | P conserved | max abs dP = 4.9e-8 GeV (full), 4.1e-8 GeV (decays_only) | 1e-6 GeV | pass | SMASH 3.4.2, CPU |
+| A2 | E against the file masses (sampler 0.940 / 0.140 GeV) | SMASH resets stable particles to its pole masses (0.938 / 0.138): sample 0 of event 0 loses 0.379 GeV of 612.448 GeV (6.2e-4); max over 50 samples 7.1e-4 | reported | information | SMASH 3.4.2, CPU |
+| A3 | `decays_only`: no particle with width above 1e-5 GeV (SMASH's stability cut) left | 0 of 30795 particles left with width > 1e-5 GeV; remaining PDGs (counts over 50 samples): n 11310, p 9154, pi- 3862, pi0 3071, pi+ 2753, K+ 154, K0 142, eta 130, Sigma- 90, Sigma0 56, Lambda 49, Sigma+ 21, photon 3 | 0 | pass | SMASH 3.4.2, CPU |
+| A3 | multiplicities per sample after `decays_only` | p 183.08, n 226.20, pi+ 55.06, pi- 77.24, pi0 61.42, K+ 3.08, K0 2.84, K- 0, K0bar 0, Lambda 0.98, Sigma0 1.12 | reported | information | SMASH 3.4.2, CPU |
+| A4 | multiplicities per sample, `off` / `decays_only` / `full` | p 159.54 / 183.08 / 183.64; n 196.46 / 226.20 / 224.12; pi+ 33.98 / 55.06 / 52.66; pi- 48.92 / 77.24 / 76.28; pi0 39.74 / 61.42 / 63.20; K+ 1.60 / 3.08 / 3.76; K0 1.60 / 2.84 / 3.82; K0bar 0 / 0 / 0.12; Lambda 0.60 / 0.98 / 1.60; all 545.64 / 615.90 / 615.40 | reported | information | SMASH 3.4.2, CPU |
+| A4 | deuterons | 0 in all modes: the deuteron is commented out in SMASH 3.4.2's default `input/particles.txt`, so none are formed | reported | information | SMASH 3.4.2, CPU |
+| A4 | collisions (`full`) | 852.08 collisions and 419.6 decays per sample = 3.12 collisions per input particle; mean `ncoll` of the final particles 1.18; `decays_only`: 70.26 decays per sample | reported | information | SMASH 3.4.2, CPU |
+| A4 | provenance of the final particles (mean per sample) | `decays_only`: 272.84 thermal, 343.06 corona, 0 mixed; `full`: 55.06 thermal, 179.82 corona, 380.52 mixed (ancestors from both parts), 0 unknown; the provenance start list matched the input rows in 50 of 50 samples | reported | information | SMASH 3.4.2, CPU |
+| A4 | proton pair ratio C(k*), k* < 0.05 GeV, |y| < 1 (same-sample pairs / pairs from other events; no quantum or final-state interaction in the input) | `off` 0.950 +- 0.043, `decays_only` 1.004 +- 0.038, `full` 0.956 +- 0.039 (50 samples, 5 events: sanity check only) | none | no change beyond 1.3 sigma | SMASH 3.4.2, CPU |
+| A5 | wall time per sample (SMASH), event 0, 10 samples | `full` 1 process: 56.7 s per sample (567.4 s per event on one core); 19 processes: 62.8 s per sample, event wall 64.6 s; `decays_only` (19 processes, 5 events): 44.6 s per sample, event wall 44.6 - 48.9 s; `full` (19 processes, 5 events): 62.3 - 63.4 s per sample, event wall 63.0 - 65.6 s | reported | information | 20-core node |
+| A5 | extrapolation to 1000 events of 10 samples | `full`: 5.67e5 core-s = 157 core-h, 8.3 h on 19 cores (provisional: extrapolated from one event on one core); `decays_only` about 6.5 h on 19 cores (provisional: from the concurrent runs); fluid + surface 9.7 - 12.5 s per event on the GPU (`spf_collide` log) | reported | information | 20-core node + GPU |
+
+End time (decision S33), `full`, end time = last formation + 150 fm, mean over 50 samples, collisions later than last formation + dt: dt = 0: 426.4 (50.0 % of 852.2), 10 fm: 49.1,
+20 fm: 8.4, 30 fm: 2.8, 40 fm: 1.1, 60 fm: 0.32, 80 fm: 0.14, 100 fm: 0.04. Multiplicities at 80 and 150 fm agree (p 183.64 / 183.60, n 224.12 / 224.16, pi- 76.28 / 76.32, K+ 3.76 / 3.86).
+80 fm was kept. The potential variant (`skyrme_symmetry`, 1 fm lattice) and `em_decays = on` ran to the end for event 0 (10 of 10 samples each, 705 s and 45.6 s per event); they were not analysed.
+
+Cost (first version, superseded by R1 below): SMASH's own log (event 0 `full`, sample 0) reports 42.8 s of computing time before the first time step (start-up: particle and decay tables, Pythia) and 61.4 s in total, so about 70 % of
+a sample is start-up. The List modus reads several events per process; the runner starts one process per sample (simple, and the samples stay independent), so running the K samples of one event in one
+process would cut the cost per event by about a factor of K (not implemented, not measured).
+
+A correction made on the way (declared): the first run of `test_afterburner.py` reported a relative energy change of up to 5.1e-3. The reference energy used the pole mass for every particle including
+resonances; SMASH keeps the file four-momentum of resonances and resets only stable particles (`particledata.cc`). The reference was corrected in `energy_on_smash_masses` and A2 was recomputed
+from the stored outputs of the same run with `recompute_A2.py` (no second SMASH run): 2.1e-8.
+
+![D1 modes](figures/d1_afterburner_modes.png)
+
+*Proton and pi- rapidity and pT spectra (|y| < 0.5), proton pair ratio and multiplicities for `off`, `decays_only` and `full`, 5 events x 10 samples; error bars are statistical (counts) or from the pair counts.*
+
+### D1, follow-up R1: start-up cache and K samples per SMASH process
+
+Job `tools/afterburner/r1_job.sh` (CPU only, 20-core node, SMASH 3.4.2, event 0 / events 0 - 4 of the same sampler output as D1, commit 978ff6a), `tools/afterburner/bench_r1.py`. Wall times are
+those of the whole SMASH process; "start-up" is SMASH's own computing time printed at its first time step.
+
+| id | test | measured | tolerance | result | backend |
+|---|---|---|---|---|---|
+| R1a | tabulation cache, `full`, 1 sample, 1 core | cold (empty cache): 61.9 s wall, start-up 43.18 s, 250 tabulations calculated; warm (shared cache of 250 files, 1012 kB): start-up 0.35 - 0.42 s, 250 found, 0 calculated | reported | cache works | SMASH 3.4.2, CPU |
+| R1b | warm cache, one process per sample, 1 core, `full` | 26.2 s per sample (range 23.3 - 41.9 s, 10 samples): the first-event cost remains | reported | information | SMASH 3.4.2, CPU |
+| R1b | warm cache, K = 10 samples in one process, 1 core, `full` | 42.8 s for 10 samples = 4.28 s per sample; first event 34.2 s, events 1 - 9 0.65 - 1.35 s (mean 0.81 s) | reported | information | SMASH 3.4.2, CPU |
+| R1b | the same for `decays_only` | one process per sample 0.84 - 1.07 s (mean 0.94 s); K = 10 in one process 2.3 s = 0.23 s per sample; start-up 0.02 s | reported | information | SMASH 3.4.2, CPU |
+| R1c | 19 concurrent processes, each K = 10 samples (events 0 - 4 cycled, 190 samples), warm cache | `full`: wall of the whole run 58.7 s, per process 53.0 - 57.4 s (mean 55.3 s), 3.24 samples/s, **5.53 core-s per sample**, start-up 0.44 s; `decays_only`: 6.7 s, per process 3.4 - 5.7 s, 28.4 samples/s, **0.44 core-s per sample**, start-up 0.03 s; all 38 processes exit code 0, 190 of 190 samples ok in each mode | reported | information | SMASH 3.4.2, CPU (19 processes on 20 cores) |
+| R1c | planning, 1000 fluid events of 10 samples (extrapolation of R1c: provisional) | `full` 5.5e4 core-s = 15.4 core-h = 0.81 h on 19 cores (before R1: 157 core-h = 8.3 h); `decays_only` 4.4e3 core-s = 1.2 core-h = 3.9 min on 19 cores | reported | information | |
+| R1d | regression A1 - A3 with the new default (cache shared, one process per event with 10 samples), events 0 - 4 | A1: in 27282 = out 27282, 50 of 50 read, 0 same-position messages, 0 unknown-PDG; A2: max dB = 0, max dQ = 0, max rel dE = 2.13e-8, max dP = 4.4e-8 GeV; A3: 0 particles with width > 1e-5 GeV left; provenance start list matched in 50 of 50 samples | as D1 | pass | SMASH 3.4.2, CPU |
+| R1d | multiplicities per sample, `decays_only` / `full` (earlier run in brackets) | p 183.80 / 184.14 (183.08 / 183.64); pi- 77.36 / 77.38 (77.24 / 76.28); K+ 3.12 / 3.46 (3.08 / 3.76); Lambda 1.00 / 1.56 (0.98 / 1.60); collisions per sample 854.96 (852.08); provenance `full` 56.9 thermal / 180.5 corona / 379.1 mixed | statistical agreement | agree within the statistics of 50 samples | SMASH 3.4.2, CPU |
+
+What dominates the start-up: (1) the resonance-integral tabulations, 43.2 s per process, removed by SMASH's own cache (`-t`); (2) a first-collision-event cost of about 34 s per process that the cache does not remove (absent in
+`decays_only`), amortised by running the samples of an event in one process; its origin inside SMASH was not identified. Not measured: K > 10 per process, several fluid events per process, a cold cache with many processes starting at once.
+Details: `docs/afterburner.md`, Sect. 9. Raw data: `bench.json` of the job (artifact).
+## D2 (WP11) - crossover equation of state and critical-point family (2026-12-01)
+
+Construction and parameters: `docs/eos_finite_T.md`, sections 7 - 9; decisions S35 (crossover), S36 (critical-point family), S37 (definitions). Tools: `tools/eos/finite_T/eos_crossover.py`,
+`crossover_scan.py`, `check_d2.py`, `plot_d2.py`, `make_finite_T_table.py --model crossover | cp`, `tools/collisions/plot_d2_event.py`. Tables (git-ignored) with SHA-256 in `docs/eos_finite_T.md` section 9.
+
+### T1 - tables against the exact model (CPU, `check_d2.py`)
+
+| test | crossover | CP family T_c = 120 | CP family B_f = 9 (T_c = 107.4) | tolerance | result |
+|---|---|---|---|---|---|
+| thermodynamic identity: max \|p0 - (T s - eps + mu rho)\| / max(\|p0\|, 1 MeV/fm^3), nodes on or above the cold curve | 5.82e-11 | 8.92e-11 | 1.01e-10 | 1e-8 | pass |
+| exact model at the tabulated T, 150 random nodes: max relative error of eps / p0 / mu / s | 2.64e-08 / 1.61e-10 / 5.14e-10 / 6.18e-08 | 1.89e-07 / 8.07e-11 / 6.15e-10 / 2.31e-07 | 7.98e-08 / 2.28e-08 / 6.47e-09 / 1.47e-07 | 1e-6 | pass |
+| same, 24 nodes with the largest change under halving of the T grid | 5.85e-12 / 3.9e-15 / 1.3e-15 / 1.0e-15 | 3.7e-13 / 7.2e-16 / 7.4e-16 / 6.3e-14 | 5.4e-12 / 1.3e-15 / 1.3e-15 / 4.0e-12 | 1e-6 | pass |
+| nodes re-evaluated exactly (change under halving > 1e-6) / largest change of the other nodes p0, T, mu, s | 97 / 9.6e-07, 9.7e-07, 3.3e-07, 2.2e-08 | 216 / 9.95e-07, 5.7e-07, 7.0e-07, 2.2e-08 | 331 / 9.96e-07, 7.6e-07, 9.99e-07, 2.2e-08 | 1e-6 | pass |
+| energy residual of the re-evaluated nodes | 6.8e-12 | 9.2e-12 | 8.1e-12 | 1e-10 | pass |
+
+p0 and mu relative to max(|value|, 1 MeV/fm^3 resp. 1 MeV), T and s relative to the value. Before the exact re-evaluation the change under halving reached p0 1.96e-05 (crossover), 7.4e-06 (T_c = 120) and 0.31 (B_f = 9, from the columns with eps(T) not monotone, see T2).
+
+### T2 - stability
+
+| test | measured | tolerance | result |
+|---|---|---|---|
+| crossover, dense scan (T = 0.5, 1, ..., 250 MeV x rho = 0 ... 16 rho_s step 0.01; 401851 points): chi_B = (d rho/d mu)_T > 0 | chi_B <= 0 at 935 points, all in the nuclear liquid-gas region of the hadron phase (rho <= 0.67 rho_s, T <= 24 MeV); elsewhere min 1.48e-05 fm^-3 MeV^-1 | > 0 outside the liquid-gas region | pass |
+| crossover, dense scan: c_v = T ds/dT | min 1.62e-03 fm^-3, 0 points <= 0 | > 0 | pass |
+| crossover, dense scan: v_s^2 at fixed s/rho outside the liquid-gas region | min 3.59e-05 (T = 0.5 MeV, rho = 0.68 rho_s, edge of that region), 0 points <= 0; min at rho >= rho_s 0.0133 (T = 0.5 MeV, rho = 6.57 rho_s) | > 0 | pass |
+| crossover, canonical table grid (2361 T rows): f'' at rho >= rho_s / v_s^2 at rho >= rho_s / c_v | min 20.86 MeV fm^3 / 0.0133 / 2.8e-04 fm^-3 | > 0 | pass |
+| crossover table (bicubic reader port): v_s^2 at the 445706 nodes on or above the cold curve, rho >= rho_s | min 0.00979 (rho = 5.90 rho_s, eps = 8.05 eps_s, T = 14.4 MeV), 0 nodes <= 0; without the first node above the cold curve 0.0129; at the 404633 cell centres 0.0130, 0 <= 0 | > 0 | pass |
+| crossover table, rho < rho_s | 6 nodes with v_s^2 < 0, min -0.0206: the same nodes and values as the two-phase and the Maxwell tables (nuclear liquid-gas region, inherited) | reported | reported |
+| crossover table: T(eps) and s(eps) increasing along every column | 0 and 0 violations | 0 | pass |
+| cold curve of the crossover against the two-phase table | max \|diff\| 4.4e-16 GeV/fm^3 for rho <= 4.20 rho_s, 1.3e-15 for rho >= 10.86 rho_s; different only for 4.22 - 10.84 rho_s (max 0.0317 GeV/fm^3 at 7.06 rho_s) | equal outside the transition | pass |
+| CP family T_c = 120: c_v at the canonical nodes; eps(T) monotone in every column | min 2.8e-04 fm^-3, 0 negative; 0 non-monotone columns | > 0 | pass |
+| CP family B_f = 9: same | c_v < 0 at 10175 node pairs (min -10.6 fm^-3) at T = 143.2 - 163.4 MeV, rho = 2.6 - 6.3 rho_s; 188 non-monotone columns | > 0 | **FAIL** (expected failure, declared; `docs/eos_finite_T.md` section 8) |
+
+Second attempt for the low-T_c member: c_v scan for B_f = 7.0 - 9.0 (T = 100 - 170 MeV): c_v > 0 for B_f <= 7.4 (T_c = 115.7 MeV), c_v < 0 for B_f >= 7.5. The table with B_f = 9 is kept and marked; a member between 115.7 and 120 MeV was not generated.
+
+Critical points and spinodals (canonical lattice; v_s^2 at fixed s/rho by finite differences):
+
+| table | T_c (MeV) | rho_c (rho_s) | isentropic spinodal, rho >= 1.5 rho_s | end point | T = 0 isothermal spinodal (rho_s) |
+|---|---|---|---|---|---|
+| two-phase (WP2b, for reference) | 142.50 | 2.94 | 0 - 111.94 and 140.05 - 142.27 MeV | 111.94 MeV | 5.488 / 8.610 |
+| CP T_c = 120 (B_f = 6.928857) | 119.9975 - 120.0000 | 5.62 | 0 - 119.35 MeV | 119.35 MeV, 5.84 rho_s | 5.50 / 8.60 (lattice) |
+| CP B_f = 9 | 107.3775 - 107.3800 | 5.86 | 0 - 104.455 MeV (plus 143.2 - 145.45, 147.35 - 147.55, 159.15 - 163.5 MeV in the c_v < 0 region) | 104.455 MeV, 6.30 rho_s | 5.50 / 8.60 (lattice) |
+
+Crossover transition (decision S37): pseudo-transition line and half-maximum width in `docs/eos_finite_T.md` section 7; at T = 0 the mixing region is 4.390 - 10.845 rho_s (two-phase coexistence 4.497 - 10.457 rho_s),
+mu = 1678.2 - 1720.9 MeV (width 42.7 MeV); chi_B half-maximum interval at T = 0.5 MeV 5.02 - 10.19 rho_s, peak at 7.64 rho_s; the chi_B maximum exists up to T = 156 MeV.
+
+v_s^2 along the isentropes through the starting points (`plot_d2.py`, figure `eos_crossover_vs2_isentropes.png`; s/rho and T at the start from each table):
+
+| start (rho/rho_s, eps/eps_s) | two-phase | Maxwell | crossover | CP T_c = 120 | CP B_f = 9 |
+|---|---|---|---|---|---|
+| 2 A GeV (5.65, 8.125) | T = 54.7 MeV, s/rho = 2.744, min v_s^2 -0.094 (v_s^2 < 0 for 5.43 - 5.65 rho_s) | 63.5 MeV, 3.007, min 0.0163 | 64.4 MeV, 3.040, min 0.0336 | 54.7 MeV, 2.744, min -0.094 | 54.7 MeV, 2.744, min -0.094 |
+| 3 A GeV (7.35, 11.625) | 58.1 MeV, 3.357, min -0.297 (5.47 - 7.35) | 68.9 MeV, 3.587, min 0.0107 | 69.7 MeV, 3.617, min 0.0280 | 58.1 MeV, 3.357, min -0.298 | 58.0 MeV, 3.356, min -0.298 |
+| 4 A GeV (7.55, 13.875) | 100.5 MeV, 6.255, min -0.042 (5.92 - 7.04) | 102.1 MeV, 6.260, min 0.0257 | 102.8 MeV, 6.264, min 0.0621 | 100.5 MeV, 6.255, min -0.048 (5.51 - 7.06) | 100.9 MeV, 6.269, min -0.026 (5.99 - 6.88) |
+
+The crossover isentropes have short spikes of v_s^2 where they cross the hadron-side edge of the mixing region (rho of about 3.8 - 4.2 rho_s, low T): there chi_B changes over a few lattice steps and the bicubic derivative overshoots
+(the spikes are positive).
+
+### T3 - doctest on the reduced crossover table (`tests/test_eos_crossover.cpp`, `spf_tests -tc="D2*"`)
+
+| test | measured (CPU serial = CPU OpenMP = CUDA) | tolerance | result |
+|---|---|---|---|
+| D2.T3a `eos.model = table_crossover` parsed, uses a table, default path key, loads the test table (201 x 201) | as expected | exact | pass (all backends) |
+| D2.T3b 5 lattice points: p0, T, mu, s against the Python values | max relative deviation 0.000e+00 | 1e-10 | pass (all backends) |
+| D2.T3c v_s^2 (bicubic) at the 25456 lattice nodes with rho >= rho_s on or above the cold curve | min 0.005492 (eps = 1.09303 GeV/fm^3, rho = 0.8568 fm^-3), 0 nodes <= 0; equal to the Python value to 1e-8 | > 0 | pass (all backends) |
+| D2.T3d v_s^2 at the 25074 cell centres (four nodes above the cold curve, rho >= rho_s) | 2 centres with v_s^2 < 0 (min -0.019024 at rho = 4.36 rho_s, eps = 5.5 eps_s, T = 54 MeV; the other at 4.28 rho_s, -0.0017), the count and minimum equal to the Python reader | count = Python count | pass (declared: interpolation on the coarse test lattice, dy = 0.08 rho_s; the full table has 0 such centres, T2) |
+
+Full suites: CUDA Release (cuda-turing75, the GPU node, commit d71a844) `ctest` 2/2 passed (spf_tests 305 s); cpu-serial `ctest` 2/2 passed (2527 s); cpu-openmp built, `spf_tests -tc="D2*,T2b*"` 6/6 test cases passed
+(the full OpenMP suite was started but stopped: it shared the 16 cores with the table generation; not repeated).
+
+### T4, T5 - one 3 A GeV collision event (GPU)
+
+Event 0 of the Stage B pilot SMASH file (3 A GeV, seed 1), `--config config/collisions/common.json --config config/collisions/e3.json --config config/collisions/t_init_fixed.json`, dx = 0.2 fm, box 38 x 38 x 34 fm
+(190 x 190 x 170 cells), particlisation default (switching surface eps_sw = 4 eps_s, corona core_corona), CUDA build of commit d71a844 (T4) and e7aa3e6 (T5, `spf_collide` only).
+The enhancement is mom_N(t) / mom_N(t_init); after about 2.5 fm/c the removal of matter below eps_sw raises the normalised moments of the remaining fluid for every table, so the maximum is also given for t - t_init <= 2.5 fm/c.
+
+| table | status, steps | recovery failures | fluid end (fm/c) | N = 5 max (t <= 2.5) | N = 7 max (t <= 2.5) | N = 5 / N = 7 max over the event | unstable fraction peak | surface closure B / E | wall (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| crossover | fluid_end, 50 | 0 | 3.36 | 3.362 at 1.84 | 8.54 at 1.84 | 5.374 / 20.37 at 4.00 | 0.0203 | -0.0115 / -0.0115 | 9.1 |
+| two-phase | fluid_end, 51 | 0 | 3.68 | 7.535 at 1.76 | 60.70 at 1.84 | 7.535 / 60.70 | 0.0773 | -0.0118 / -0.0121 | 9.2 |
+| Maxwell | fluid_end, 51 | 0 | 3.68 | 3.434 at 1.76 | 9.63 at 1.84 | 5.303 / 19.70 at 4.08 | 0.0220 | -0.0117 / -0.0120 | 9.2 |
+| CP T_c = 120 (T5; `eos.model = table_two_phase`, `eos.table_path` = eos_cp_Tc120) | fluid_end, 53 | 0 | 3.60 | 8.082 at 1.84 | 69.10 at 1.84 | 8.082 / 69.10 | 0.0776 | -0.0113 / -0.0120 | 11.0 |
+
+T4 (0 recovery failures with table_crossover): **pass**. T5 (0 recovery failures with a CP-family table): **pass**. The crossover event behaves like the Maxwell event (no spinodal amplification);
+the T_c = 120 MeV table gives a larger N = 7 peak than the two-phase table on this event (its isentropic spinodal reaches 119 MeV). Single event: no statistical statement. The nonzero unstable fraction of the crossover and Maxwell runs
+(about 2 %) is the baryon fraction in cells with v_s^2 < 0 of the dilute hadronic region (rho < rho_s, nuclear liquid-gas region shared by all tables). Figure `docs/figures/eos_d2_event0_moments.png`.
+
+### Figures
+
+`docs/figures/eos_crossover_phase_T_rho.png`, `eos_cp_family_T_rho.png`, `eos_crossover_vs2_isentropes.png`, `eos_crossover_p_eps.png`, `eos_d2_event0_moments.png`.
+
+### Deviations from the brief (D2)
+
+* Critical-point family: one parameter (B_f) reaches T_c = 120 MeV and at least 107.4 MeV, not 100 MeV; the B_f = 9 member has c_v < 0 above T_c (expected failure above); the thermodynamically stable range of this parameter is T_c >= 115.7 MeV. Maxwell partners of the family not generated.
+* The 2, 3, 4 A GeV starting points of the isentropes are estimates from the t_init histogram of one pilot event, not trajectories.
+* cpu-openmp: only the D2 and T2b test cases were run (full suite stopped, see T3).
+* T3d: the reduced test table has 2 cell centres with v_s^2 < 0 (coarse-lattice interpolation); the doctest checks v_s^2 > 0 at the nodes and the declared count at the cell centres.
+
+## WP10d - dataset pipeline (2026-12-02)
+
+In-place sampling (S38), dataset format and split (S39), driver (S40); user instructions in `docs/pipeline.md`. Tests: doctest `spf_tests -tc="P1*"` (CPU and CUDA) and
+`python3 tools/pipeline/test_pipeline.py` (P2 needs `SPF_PIPELINE_BIN`, `SPF_PIPELINE_OSCAR`). Measurements of P6: GPU node (TITAN RTX, 20 cores), CUDA Release build `cuda-turing75`, 3 A GeV central, SMASH events 0-9 of the Stage B pilot file, dx = 0.2 fm,
+core_corona, K = 5, `sampler.threads` = 8.
+
+| test | what | measured | tolerance | result | backend |
+|---|---|---|---|---|---|
+| P1 | particle list of in-place sampling against `spf_collide` file + `spf_sample`, same seed (Glauber state, test table, 4 samples, 396 baryons) | `sampled.oscar` byte-identical | identical | pass | Serial, OpenMP, CUDA (`spf_tests -tc="P1*"`: CUDA run part of 8 cases / 96 assertions, all pass) |
+| P1 (real event) | event 0 of the 3 A GeV pilot, table_two_phase, dx = 0.4 fm, 5 samples, B_target 202: `sampled.oscar` and `sampled.json` (without timings) | byte-identical, json equal | identical | pass | OpenMP (manual run) |
+| seed rule | `pipeline_common.derive_seed` against `samples[].seed` of a collision run (3 samples); 2400 seeds of 20 states x 3 EoS x 4 eps_sw x 10 samples | 3 of 3 equal; 2400 distinct | equal / distinct | pass | - |
+| P2 | resumability: 6 units (3 states x 2 EoS, eps_sw 4, K = 2, dx = 0.5 fm), driver killed (SIGKILL of the process group) when 2 units were finished, restarted | 2 finished units untouched (file modification times equal), remaining 4 run, 6 of 6 done, 0 failed; 12 events; particle arrays equal to an uninterrupted run | all done, finished units not recomputed | pass | Serial (deterministic backend; OpenMP and CUDA runs are compared only by multiplicities) |
+| P3 | HDF5 round trip, 12 synthetic events | counts, all particle arrays, B and Q per sample, seeds, config attributes equal after write and read | equal | pass | - |
+| P4 | split: 40 states x 2 EoS x 2 eps_sw x 3 samples in 4 chunk files | 0 states in more than one split; states per split train / val / test = 29 / 4 / 7 (rule `hash`); rule `rank` for 10 states: 7 / 2 / 1, deterministic | none in two splits | pass | - |
+| P5 | export to the OmniLearned layout, 120 events, view detectable, label eos, read back | species ids 1-7 for p, pbar, pi+, pi-, K+, K-, n; all species in 1-8; padding rule (log pT != 0); read by the reimplementation of the fork reader. The fork's own loader imports (torch 2.15 installed in a scratch environment), but the run of the test with it was blocked by the safety check and has not been run | reader accepts files | pass with the reimplementation; fork loader not exercised | - |
+| suite | full `ctest --preset cuda-turing75` on the GPU node | 2 of 2 pass (spf_tests 314 s) | pass | pass | CUDA |
+| suite | cpu-serial: `spf_tests -tc="C*,P1*,T10a.7*,T7*"`; T4.1, T4.2, T4.4 fail on the CPU serial build **also on main (554d122)** with the same 6 failed assertions (growth-rate deviation > 10 %), and pass in the CUDA suite | see left | - | T4: pre-existing, not caused by this package | Serial |
+
+### P6 - throughput (one GPU job, 60 units = 10 initial states x {table_two_phase, table_maxwell} x eps_sw {2, 3, 4}, 300 samples)
+
+Wall time from the first scenario line to the last unit in `run.log`; the driver's own `run_report.json` of the second pass was overwritten by the resumability check at the end of the job (fixed afterwards: the report is also written as `run_report_<time>.json`), so the numbers of the second pass are recomputed from `units.jsonl`, `run.log` and `monitor.csv`.
+
+| fluid runs per GPU | wall [s] | units / hour | GPU utilisation mean (max) | GPU memory max [MiB] | CPU utilisation mean (max) [%] | failed |
+|---|---|---|---|---|---|---|
+| 1 | 1656 | 130.4 | 27.1 % (100 %) | 6314 | 21.9 (100) | 0 |
+| 2 | 998 | 216.4 | 45.8 % (100 %) | 6374 | 37.3 (82.5) | 0 |
+
+Mean per unit (wall seconds of one event inside its process, 1 / 2 runs per GPU): fluid process total 27.3 / 32.9 s, of which initial state 0.75 / 0.91, corona split 0.39 / 0.47, surface begin 0.28 / 0.32, fluid evolution 5.7 / 8.2, observables 2.0 / 2.3, surface finder 1.1 / 1.6,
+**in-place sampling (preparation of about 770 000 elements and K = 5 samples, 8 threads) 17.4 / 19.6 s**, ingestion (afterburner off, parsing, HDF5 write) 0.05 s. The sampling stage on the CPU dominates and keeps the GPU idle while it runs; a second process fills the gap
+(+66 % units/hour), more processes per GPU or more sampler threads are the next step (not measured). Elements per surface 7.7e5 (mean), peak host memory per process 472 MB.
+Bytes: 82 457 bytes per unit (5 samples, 2811 particles, gzip level 4, float32), 4.9 MB for the 60 units (the two chunk files of 1.1 MB each hold the second pass; `dataset_bytes.txt`: du of both output directories 2.28 MB each).
+The scaling of the sampling time with K was not measured (the preparation of the surface is common to the K samples).
+
+### Deviations (WP10d)
+
+* P5 with the fork's own loader: not run (safety check blocked the run); the reimplementation was used.
+* P2 on the GPU backend: not run (CUDA is not bit-reproducible); run with the Serial backend on the development machine.
+* Afterburner modes other than `off`: interface and hook only (package D1 not merged).
+* The Slurm array template (`tools/pipeline/slurm_array.sh`) and the `--task-index/--task-count` options were added after the measurement of P6 and have not been run.
+
+
+## WP10d follow-up R1 - fast sampler preparation (2026-12-02)
+
+Profile of the in-place sampling stage (decision S38, key `sampler.mu_method`): the 17.4 s per unit measured on the GPU node in P6 are the preparation of the sampler (K = 5 draws take 0.01 s), not the drawing.
+Profile with the new phase timers (`preparation.seconds` in `sampled.json`), event 0 of the 3 A GeV pilot, table_two_phase, dx = 0.2 fm, 544 048 surface elements, 366 053 of them above the temperature cut, **development machine (16-core arm64, OpenMP), not the GPU node**:
+
+| threads | route | total [s] | mu_kin solve (thread sum) | species densities | spline flag | acceptance of space-like elements |
+|---|---|---|---|---|---|---|
+| 8 | exact | 4.30 | 16.5 s | 3.6 s | 2.0 s | 1.4 s |
+| 8 | tabulated (first event of a process, includes building 33 patches lazily) | 0.73 | 2.7 s | 0.04 s | 0.00 s | 1.35 s |
+
+(thread sums; the exact route is dominated by the root search for mu_kin, 69 % of the CPU time, then the species densities 15 %, the spline test 9 %, the acceptance 6 %.) With tabulation the speed-up of the preparation is 5.9 x on this machine
+(single-element cost 0.15 us against 25.7 us for the exact solve, test R1.4); the acceptance integral of the 1.3e5 space-like surface elements (not tabulated) is now the largest part and, together with the one-off patch building, sets the remaining time.
+A one-thread run of the exact route took 336 s once (a measurement disturbed by other load on the machine; 2, 4, 8 and 16 threads gave 9.5, 6.3, 4.3, 2.8 s) and is not used.
+
+Method (`include/spf/particlisation/thermal_table.hpp`): w = (mu_kin - m)/T and q = ln n(T, -mu_kin) are interpolated in Chebyshev patches of (ln T, ln rho) (14 x 14 nodes, patch width 0.1 in ln T and 1.0 in ln rho, T 1 MeV - 500 MeV, rho 1e-9 - 4 fm^-3, built lazily once per process
+and shared by the events of the process), the nucleon density is rho + exp(q) by construction, the pion density comes from a one-dimensional table in ln T, and the spline-region test compares mu_B - dw(rho) with the tabulated mu at rho -/+ (tol_rel rho + tol_abs). A patch is validated against the exact quadrature at 16 points
+between the nodes when it is built and accepted only if the errors are below 0.3 x 1e-10; elements in patches that fail (and elements outside the table) use the exact route. Narrow patches in ln T are needed because mu(T, rho) of the hot dilute gas has a singularity at an imaginary distance of about 1.6 T/m in ln T (with patches of 0.5 the hot-gas patches failed the validation).
+
+| test | what | measured | tolerance | result |
+|---|---|---|---|---|
+| R1.1 | 4000 random points T 5 - 400 MeV, rho 1e-8 - 3.5 fm^-3 | 3421 in valid patches (the remaining 579 are hot dilute points, T > 100 MeV and rho << n_pair, where the exact solve itself has a quadrature noise above 1e-10); max abs(net(mu_tab)/rho - 1) 2.68e-11; max antinucleon error / (rho + n) 3.15e-12; max abs(mu_tab - mu_exact) 1.39e-12 GeV | 1e-10 | pass |
+| R1.2 | 1500 random points T 1.2 - 4.9 MeV (spline-region test below the floor) | max abs(net/rho - 1) 1.38e-13 | 1e-10 | pass |
+| R1.3 | pion density table, 2000 points | max relative error 3.6e-13 | 1e-10 | pass |
+| R1.4 | cost per element | table 0.148 us, exact solve 25.7 us (173 x) | table faster | pass |
+| R1.5 | synthetic surface, 30000 elements (10000 space-like), tabulated against exact | 29514 elements tabulated, 486 exact; candidates per species max relative difference 3.2e-14, expected accepted numbers 3.2e-14, max abs(mu_kin difference) 9.9e-13 GeV; B_target 114 = 114, Q_target 45 = 45, spline-flagged 29960 = 29960; 20 samples in global_B_Q mode: 0 violations of B and Q | 1e-8 / 1e-9, equal | pass |
+| R1.6 | unbiasedness of the tabulated route, poisson mode, 400 samples | mean multiplicities 15.59 / 0.015 / 3.01 against expected 15.51 / 0.020 / 2.98 (0.39, 0.80, 0.36 sigma) | 4.5 sigma | pass |
+| sampler suite | existing sampler, corona and P1 tests with the tabulated default (`spf_tests -tc="B*,S24*,Spline*,Expected*,hrg*,Surface file*,spf_sample*,Rng*,Mean field*,Element*,P1*,R1*,C*"`) | 35 cases, 807 327 assertions, all pass | pass | pass (OpenMP, development machine) |
+| real event | event 0 of the pilot, 544 048 elements: tabulated against exact | expected accepted numbers 208.19412095850 / 0.0106357354843 / 73.069360377537 identical to 1e-13 relative; 366 053 of 366 053 sampled elements tabulated (0 exact), spline-flagged 289 285 = 289 285, B_integral_sampled equal, table error bound 2.2e-13; the particle lists differ (the element choice of one draw can change when a cumulative weight moves in the 14th digit) | - | statistically equal |
+
+Not done in this follow-up (see the report): the GPU-node measurements (b) because the job approval was never granted; the < 2 s per unit target is therefore not verified on the node (the arm64 development machine needs 0.73 s for the first event of a process with 8 threads).
+
+## v0.2.0 integration (D1 afterburner, D2 crossover EoS, D3 pipeline; 2026-12-02)
+
+Branch `integrate-v020` = main + `d1-afterburner` + `d2-crossover-eos` + `d3-pipeline` + the pipeline's built-in afterburner runner (`tools/pipeline/afterburner_hook.py`:
+with `afterburner.mode` = `full` / `decays_only` and no `afterburner.command`, `tools/afterburner/spf_afterburner.py` is called in-process; the origin flag comes from its
+provenance arrays because SMASH re-assigns particle IDs).
+
+| test | measured | result | backend |
+|---|---|---|---|
+| full suite | cuda-turing75 2/2 (spf_tests 396 s total ctest); cpu-openmp 2/2 (16 threads) | pass | CUDA, OpenMP |
+| pipeline Python tests | 7 tests OK (1 skipped: fork loader needs torch) | pass | GPU-node host |
+| throughput, 3 A GeV central, 2 EoS x eps_sw 2/3/4 x 10 states, K = 5, afterburner off (60 units) | 1 / 2 / 3 fluid runs per GPU: 255 / 389 / 433 units per hour; GPU utilisation mean 52 / 83 / 95 %; GPU memory max 9536 MiB at 3 runs; 0 failed | measured | TITAN RTX + 20 cores |
+| sampler preparation, one 3 A GeV event | exact: 12.6 s (8 threads), 6.8 s (20); tabulated: 2.6 s (8), 1.5 s (20) | measured | GPU-node host |
+| end-to-end with SMASH (mode full), 2 states x {two-phase, Maxwell, crossover}, eps_sw 4, K = 5 | 6/6 units ok, 0 failed; B_net and Q_net exact per sample; per sample p 185.6 / 182.4 / 183.8, pi- 81.1 / 82.1 / 79.9; origin after SMASH: thermal 52, corona 195, mixed/produced 380 (two-phase) | pass | CUDA + SMASH 3.4.2 |
+
+Notes: with SMASH most thermal particles interact with corona hadrons, so their origin becomes "mixed" (code 2); the origin flag therefore describes ancestry, not
+emission source, after the afterburner. Unit latency with SMASH was 34-78 s (one SMASH process per unit, first-event cost about 34 s, see D1 R1); for production,
+several units per SMASH process amortise it. The throughput above is without the afterburner; at about 40 core-s per unit the afterburner needs about 5 of the 20 cores
+at 433 units/hour.

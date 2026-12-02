@@ -50,7 +50,7 @@ std::string run_collide(const std::string& tag, const std::string& model, double
   std::snprintf(dxs, sizeof dxs, "%.3f", dx);
   const std::string cmd = std::string("\"") + SPF_COLLIDE_EXE + "\" --out " + out + " --config " + SPF_SOURCE_DIR +
                           "/config/collisions/common.json ic.generator=glauber_gaussians ic.e_lab_gev=3 eos.model=" + model + " eos.table_path=\"" + tab +
-                          "\" grid.dx_fm=" + dxs + " grid.Lx_fm=24 grid.Ly_fm=24 grid.Lz_fm=24 run.n_events=1 ic.max_outside_fraction=1e-3 " + extra +
+                          "\" grid.dx_fm=" + dxs + " grid.Lx_fm=24 grid.Ly_fm=24 grid.Lz_fm=24 run.n_events=1 ic.max_outside_fraction=1e-3 particlisation.sample_in_place=false " + extra +
                           " > " + out + "/driver.log 2>&1";
   REQUIRE(std::system(cmd.c_str()) == 0);
   return out + "/event_000";

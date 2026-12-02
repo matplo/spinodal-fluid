@@ -1,0 +1,74 @@
+{
+ "description": "Reference values written by tools/eos/finite_T/make_finite_T_table.py (write_reference_crossover); units GeV, fm; v_s^2 from the Python port of the bicubic reader (tools/eos/finite_T/check_tables.py) at the cell centres with rho >= rho_s whose four nodes are on or above the cold curve",
+ "lattice_points": [
+  {
+   "table": "eos_crossover_test",
+   "ix": 162,
+   "iy": 166,
+   "eps_GeV_fm3": 4.659767999999999,
+   "rho_fm3": 2.0318400000000003,
+   "p0": 1.152515285262077,
+   "T": 0.1589634617708855,
+   "mu": 1.4432879102214744,
+   "s": 18.11581822436534
+  },
+  {
+   "table": "eos_crossover_test",
+   "ix": 96,
+   "iy": 17,
+   "eps_GeV_fm3": 2.761344,
+   "rho_fm3": 0.20808000000000001,
+   "p0": 0.5320371696604302,
+   "T": 0.19754033289697812,
+   "mu": 0.1845268613775283,
+   "s": 16.47757079584644
+  },
+  {
+   "table": "eos_crossover_test",
+   "ix": 91,
+   "iy": 76,
+   "eps_GeV_fm3": 2.6175239999999995,
+   "rho_fm3": 0.93024,
+   "p0": 0.47459525011013043,
+   "T": 0.16653605042503017,
+   "mu": 0.8856532217853047,
+   "s": 13.620169274385766
+  },
+  {
+   "table": "eos_crossover_test",
+   "ix": 173,
+   "iy": 118,
+   "eps_GeV_fm3": 4.976171999999999,
+   "rho_fm3": 1.4443199999999998,
+   "p0": 1.2654185210611795,
+   "T": 0.20509579678772458,
+   "mu": 0.9570701656614274,
+   "s": 23.69270855619946
+  },
+  {
+   "table": "eos_crossover_test",
+   "ix": 111,
+   "iy": 110,
+   "eps_GeV_fm3": 3.1928039999999998,
+   "rho_fm3": 1.3464,
+   "p0": 0.6633864043881929,
+   "T": 0.1575791517823847,
+   "mu": 1.164217154690933,
+   "s": 14.524056015183605
+  }
+ ],
+ "vs2_cells": {
+  "n_points": 25074,
+  "min": -0.019024428084845058,
+  "min_eps_GeV_fm3": 0.7910099999999999,
+  "min_rho_fm3": 0.66708,
+  "n_nonpositive": 2
+ },
+ "vs2_nodes": {
+  "n_points": 25456,
+  "min": 0.005492441202419235,
+  "min_eps_GeV_fm3": 1.0930319999999998,
+  "min_rho_fm3": 0.8568000000000001,
+  "n_nonpositive": 0
+ }
+}

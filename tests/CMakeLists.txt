@@ -5,6 +5,7 @@ add_executable(spf_tests
   test_eos.cpp
   test_eos_table.cpp
   test_eos_finite_T.cpp
+  test_eos_crossover.cpp
   test_shasta.cpp
   test_hydro1d.cpp
   test_hydro3d.cpp
@@ -16,6 +17,8 @@ add_executable(spf_tests
   test_surface.cpp
   test_sampler.cpp
   test_corona.cpp
+  test_pipeline.cpp
+  test_thermal_table.cpp
 )
 target_link_libraries(spf_tests PRIVATE spf doctest::doctest)
 target_compile_definitions(spf_tests PRIVATE SPF_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SPF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

@@ -39,7 +39,7 @@ def main():
                    "ic.generator=glauber_gaussians", "ic.e_lab_gev=3", "eos.model=table_two_phase",
                    "eos.table_path=\"%s\"" % os.path.join(ROOT, "data", "eos", "test", "eos_two_phase_test"),
                    "grid.dx_fm=%g" % dx, "grid.Lx_fm=%g" % a.box, "grid.Ly_fm=%g" % a.box, "grid.Lz_fm=%g" % a.box,
-                   "run.n_events=1", "ic.max_outside_fraction=1e-3"] + [x for x in kv.split(",") if x] + a.extra
+                   "run.n_events=1", "ic.max_outside_fraction=1e-3", "particlisation.sample_in_place=false"] + [x for x in kv.split(",") if x] + a.extra
             print(" ".join(cmd), flush=True)
             rc = subprocess.call(cmd)
             ev = os.path.join(d, "event_000")

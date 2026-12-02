@@ -52,7 +52,9 @@ inline TableInterp parse_table_interp(const std::string& s) {
   throw ConfigError("unknown eos.table_interpolation '" + s + "'");
 }
 
-inline bool eos_model_uses_table(EosModel m) { return m == EosModel::table_two_phase || m == EosModel::table_maxwell; }
+inline bool eos_model_uses_table(EosModel m) {
+  return m == EosModel::table_two_phase || m == EosModel::table_maxwell || m == EosModel::table_crossover;
+}
 
 // Result of EosTable::check_range.
 struct RangeCheck {
@@ -402,7 +404,7 @@ class EosTableData {
     return t;
   }
 
-  // Load the table named by eos.table_path (stem or .json path); requires eos.model to be table_two_phase or table_maxwell.
+  // Load the table named by eos.table_path (stem or .json path); requires eos.model to be table_two_phase, table_maxwell or table_crossover.
   static EosTableData from_config(const Config& cfg) {
     const EosModel m = eos_model_from_config(cfg);
     if (!eos_model_uses_table(m)) throw ConfigError(std::string("eos.model '") + eos_model_name(m) + "' does not use a table");

@@ -18,7 +18,7 @@ NS=${6:-10}
 THR=${7:-16}
 OUT=${CORONA_OUT:-corona_out}
 export OMP_PROC_BIND=false
-CF="--config config/collisions/common.json --config config/collisions/e3.json --config config/collisions/t_init_fixed.json"
+CF="--config config/collisions/common.json --config config/collisions/e3.json --config config/collisions/t_init_fixed.json particlisation.sample_in_place=false"
 mkdir -p "$OUT/timing" "$OUT/census"
 declare -A MODE EXTRA
 MODE[core_corona]=core_corona; EXTRA[core_corona]=""

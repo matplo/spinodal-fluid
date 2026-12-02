@@ -1,6 +1,9 @@
 #include "spf/particlisation/sampler.hpp"
 
+#include "spf/particlisation/thermal_table.hpp"
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -14,6 +17,10 @@
 #endif
 
 namespace spf::particlisation {
+
+namespace {
+double wtime() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+}  // namespace
 
 void set_threads(int n) {
 #ifdef _OPENMP
@@ -34,6 +41,8 @@ SamplerOptions SamplerOptions::from_config(const Config& c) {
   SamplerOptions o;
   o.conservation = c.get<std::string>("sampler.conservation");
   o.spline_policy = c.get<std::string>("sampler.spline_policy");
+  o.mu_method = c.get<std::string>("sampler.mu_method");
+  if (o.mu_method != "tabulated" && o.mu_method != "exact") throw ConfigError("unknown sampler.mu_method '" + o.mu_method + "' (tabulated | exact)");
   o.mu_rule = c.get<std::string>("sampler.mu_rule");
   if (o.mu_rule != "rho_matched" && o.mu_rule != "table") throw ConfigError("unknown sampler.mu_rule '" + o.mu_rule + "' (rho_matched | table)");
   o.mu_T_floor_GeV = c.get<double>("sampler.mu_T_floor_GeV");
@@ -80,6 +89,12 @@ nlohmann::json PrepReport::to_json() const {
   j["expected_negative_fraction_number"] = expected_negative_fraction_number;
   j["B_target"] = B_target;
   j["Q_target"] = Q_target;
+  j["mu_method"] = mu_method;
+  j["n_elements_tabulated"] = n_tabulated;
+  j["n_elements_exact_quadrature"] = n_exact_path;
+  j["mu_table_max_validated_error"] = mu_table_max_error;
+  j["seconds"] = {{"total", sec_total}, {"element_loop_wall", sec_parallel_wall}, {"mu_solve_thread_sum", sec_mu_solve}, {"spline_flag_thread_sum", sec_spline_flag},
+                  {"species_densities_thread_sum", sec_densities}, {"acceptance_thread_sum", sec_acceptance}, {"serial_pass", sec_serial}, {"exact_table", sec_exact_table}};
   return j;
 }
 
@@ -115,6 +130,8 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
   mf_ = MeanField::make(opt_.rho_s, opt_.mN_GeV, opt_.mean_field_K_MeV);
   const std::size_t n = surf_.size(), ns = set_.species.size();
   rep_.n_elements = n;
+  const double t_prep0 = wtime();
+  double ts_mu = 0, ts_flag = 0, ts_dens = 0, ts_acc = 0;
   cum_.assign(ns, std::vector<double>(n, 0.0));
   std::vector<unsigned char> flag(n, 0);  // 0 sampled, 1 skipped spline, 2 skipped cold / invalid
   std::vector<unsigned char> sflag(n, 0);  // 1: spline region (also if used)
@@ -135,7 +152,34 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
     negA.assign(ns, std::vector<double>(n, 0.0));
   }
 
-#pragma omp parallel
+  // tabulated path (decision S38, R1): only for the rho_matched rule with the eos_consistent set (nucleon, antinucleon, zero-mu species)
+  std::shared_ptr<const NucleonTable> tabN;
+  std::vector<std::shared_ptr<const DensityTable1D>> tabZ(ns);
+  std::vector<int> role(ns, -1);  // 0 nucleon, 1 antinucleon, 2 zero-mu species with a 1D table
+  bool use_tab = opt_.mu_method == "tabulated" && rho_matched && set_.kind == "eos_consistent";
+  if (use_tab) {
+    for (std::size_t s = 0; s < ns && use_tab; ++s) {
+      const Species& sp = set_.species[s];
+      const bool nuc_like = sp.mass == nuc.mass && sp.g == nuc.g && sp.stat == nuc.stat;
+      if (sp.mu_kind == MuKind::kinetic_plus && nuc_like) role[s] = 0;
+      else if (sp.mu_kind == MuKind::kinetic_minus && nuc_like) role[s] = 1;
+      else if (sp.mu_kind == MuKind::zero) {
+        tabZ[s] = std::make_shared<const DensityTable1D>(sp.mass, sp.g, sp.stat, opt_.quad_nodes);
+        role[s] = tabZ[s]->all_valid() ? 2 : -1;
+      }
+      if (role[s] < 0) use_tab = false;
+    }
+  }
+  if (use_tab && !(opt_.mu_T_floor_GeV >= 1e-3)) use_tab = false;
+  if (use_tab) {
+    NucleonTableParams tp;
+    tp.m = nuc.mass; tp.g = nuc.g; tp.st = nuc.stat; tp.quad_nodes = opt_.quad_nodes;
+    tabN = NucleonTable::get(tp);
+  }
+  rep_.mu_method = use_tab ? "tabulated" : "exact";
+  std::size_t n_tab = 0, n_ex = 0;
+  const double t_loop0 = wtime();
+#pragma omp parallel reduction(+ : ts_mu, ts_flag, ts_dens, ts_acc, n_tab, n_ex)
   {
     double cT = -1, cMu = -1, cRho = -1;  // one-state cache: neighbouring elements of a uniform region share (T, mu_B, rho)
     double cmu = 0, cTu = 0, cres = 0;
@@ -157,9 +201,53 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
         cTu = T;
         cfl = 0;
         cres = 0;
+        bool tabbed = false;
+        if (use_tab && r[kRho] > 0.0) {
+          const double Tf = std::max(T, opt_.mu_T_floor_GeV);
+          const double tq0 = wtime();
+          double mu_t = 0, lnNb = 0, perr = 0;
+          if (tabN->eval(Tf, r[kRho], mu_t, lnNb, &perr)) {
+            // spline-region flag from the table: |net(T, mu0) - rho| > tol_rel rho + tol_abs  <=>  mu0 outside [mu(rho - d), mu(rho + d)], net odd in mu
+            const double dl = opt_.spline_tol_rel * r[kRho] + opt_.spline_tol_abs_fm3;
+            double mhi = 0, mlo = 0;
+            bool fok = tabN->eval_mu(T, r[kRho] + dl, mhi);
+            const double rl = r[kRho] - dl;
+            if (fok) {
+              if (rl > 0.0) fok = tabN->eval_mu(T, rl, mlo);
+              else if (rl < 0.0) { fok = tabN->eval_mu(T, -rl, mlo); mlo = -mlo; }
+              else mlo = 0.0;
+            }
+            if (fok) {
+              ts_mu += wtime() - tq0;
+              const double tf0 = wtime();
+              cspl = (mu0 > mhi || mu0 < mlo) ? 1 : 0;
+              cmu = mu_t;
+              cTu = Tf;
+              cres = perr;
+              if (Tf != T) cfl = 1;
+              for (std::size_t s = 0; s < ns; ++s) {
+                if (role[s] == 0) dens[s] = r[kRho] + std::exp(lnNb);
+                else if (role[s] == 1) dens[s] = std::exp(lnNb);
+                else {
+                  double nz;
+                  if (tabZ[s]->eval(Tf, nz)) dens[s] = nz;
+                  else dens[s] = thermal_density(set_.species[s].mass, set_.species[s].g, Tf, 0.0, set_.species[s].stat, opt_.quad_nodes);
+                }
+              }
+              ts_dens += wtime() - tf0;
+              tabbed = true;
+            }
+          }
+        }
+        if (tabbed) {
+          ++n_tab;
+        } else {
+          ++n_ex;
         if (rho_matched) {
+          const double tq0 = wtime();
           const double Tf = std::max(T, opt_.mu_T_floor_GeV);
           const MuSolve ms = solve_mu_net_density(nuc.mass, nuc.g, Tf, r[kRho], nuc.stat, opt_.quad_nodes, mu0);
+          ts_mu += wtime() - tq0;
           if (ms.status == 2) {
             cfl = 2;  // solver failed: table mu at the true T
           } else {
@@ -169,9 +257,12 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
             if (Tf != T) cfl = 1;
           }
         }
+        const double tf0 = wtime();
         const double nN = thermal_density(nucleon.mass, nucleon.g, T, mu0, nucleon.stat, opt_.quad_nodes);
         const double nNb = thermal_density(nucleon.mass, nucleon.g, T, -mu0, nucleon.stat, opt_.quad_nodes);
         cspl = std::fabs((nN - nNb) - r[kRho]) > opt_.spline_tol_rel * r[kRho] + opt_.spline_tol_abs_fm3 ? 1 : 0;
+        ts_flag += wtime() - tf0;
+        const double td0 = wtime();
         for (std::size_t s = 0; s < ns; ++s) {
           const Species& sp = set_.species[s];
           double mu = 0;
@@ -182,6 +273,8 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
             case MuKind::baryon: mu = sp.baryon * r[kMuB]; break;
           }
           dens[s] = thermal_density(sp.mass, sp.g, cTu, mu, sp.stat, opt_.quad_nodes);
+        }
+        ts_dens += wtime() - td0;
         }
         cT = T;
         cMu = r[kMuB];
@@ -203,14 +296,25 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
         cum_[s][i] = lam;
         if (want_acc) {
           const Species& sp = set_.species[s];
+          const double ta0 = spacelike ? wtime() : 0.0;
           const double alpha = spacelike ? thermal_density_acceptance(sp.mass, sp.g, Tuse_[i], species_mu(sp, static_cast<std::size_t>(i)), sp.stat, opt_.quad_nodes, k.d0, slen).alpha
                                          : std::max(k.d0, 0.0) / k.dmax;
+          if (spacelike) ts_acc += wtime() - ta0;
           accA[s][i] = lam * alpha;
           negA[s][i] = lam * (alpha - k.d0 / k.dmax);
         }
       }
     }
   }
+  rep_.sec_parallel_wall = wtime() - t_loop0;
+  rep_.n_tabulated = n_tab;
+  rep_.n_exact_path = n_ex;
+  if (use_tab) rep_.mu_table_max_error = tabN->max_error();
+  rep_.sec_mu_solve = ts_mu;
+  rep_.sec_spline_flag = ts_flag;
+  rep_.sec_densities = ts_dens;
+  rep_.sec_acceptance = ts_acc;
+  const double t_ser0 = wtime();
   // serial pass: fluxes, prefix sums (fixed summation order, independent of the thread count)
   for (std::size_t i = 0; i < n; ++i) {
     const double* r = surf_.at(i);
@@ -265,7 +369,11 @@ Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_
   }
   rep_.B_target = std::llround(rep_.B_integral_sampled);
   rep_.Q_target = std::llround(static_cast<double>(rep_.B_target) * opt_.charge_Z / opt_.charge_A);
+  rep_.sec_serial = wtime() - t_ser0;
+  const double t_ex0 = wtime();
   if (opt_.conservation == "global_B_Q" && opt_.global_method == "exact_counts" && set_.kind == "eos_consistent") build_exact_table();
+  rep_.sec_exact_table = wtime() - t_ex0;
+  rep_.sec_total = wtime() - t_prep0;
 }
 
 struct Sampler::Tally {

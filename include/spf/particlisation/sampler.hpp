@@ -24,6 +24,7 @@ struct SamplerOptions {
   std::string conservation = "global_B_Q";  // global_B_Q | poisson
   std::string global_method = "exact_counts";  // exact_counts (eos_consistent; no rejection) | rejection (reference: baryon-stage and label rejection)
   std::string spline_policy = "use_table";  // use_table | skip
+  std::string mu_method = "tabulated";  // tabulated (Chebyshev tables of mu_kin and the densities, validated per patch, exact fallback; thermal_table.hpp) | exact (quadrature per element: reference)
   std::string mu_rule = "rho_matched";  // rho_matched (S24: mu_kin from n_N - n_Nbar = rho) | table (mu_kin = mu_B - dw/drho); eos_consistent set only
   double mu_T_floor_GeV = 0.005;        // rho_matched: elements with T < floor are solved and sampled at T = floor and counted in PrepReport::n_mu_floor
   int quad_nodes = 16;
@@ -56,6 +57,11 @@ struct PrepReport {
   double expected_net_B_accepted = 0;                       // sum_s B_s expected_accepted_s (equals B_integral_sampled when no element has negative p.dsig)
   double expected_negative_fraction_number = 0;             // exact (quadrature) sum w^- / (sum w^+ + sum w^-), number weighted, all species
   long long B_target = 0, Q_target = 0;
+  // Wall seconds of the preparation phases (parallel_wall: the element loop; mu_solve, spline_flag, densities, acceptance: summed over the threads)
+  double sec_parallel_wall = 0, sec_mu_solve = 0, sec_spline_flag = 0, sec_densities = 0, sec_acceptance = 0, sec_serial = 0, sec_exact_table = 0, sec_total = 0;
+  std::string mu_method = "exact";
+  std::size_t n_tabulated = 0, n_exact_path = 0;  // elements whose mu, densities and spline flag came from the tables / from the quadrature
+  double mu_table_max_error = 0;                  // validated bound of the tables used: |net(mu_tab)/rho - 1|, antinucleon density / (rho + n)
   nlohmann::json to_json() const;
 };
 struct ExactCountTable;  // internal: conditional law of the antinucleon number (global_B_Q, exact_counts)

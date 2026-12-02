@@ -272,7 +272,7 @@ construction are in `docs/particlisation_format.md`, the keys in decision S23. W
 * runs each event until no cell has eps >= eps_sw (status `fluid_end`), whatever `run.stop_at_fluid_end` says; `run.t_max_after_init_fm` (30 fm/c in
   `common.json`) is the cap: an event that reaches it ends with status `t_max`, `particlisation.closed = false` and a line
   `surface not closed at t_max` in the log;
-* writes `event_NNN/event_NNN.surface.bin` and `.surface.json` and a block `particlisation` in `summary.json` (element counts, closure, end time,
+* writes `event_NNN/event_NNN.surface.bin` and `.surface.json` (only with `particlisation.sample_in_place = false`; the default `true` keeps the surface in memory and samples in the same process, `docs/pipeline.md`) and a block `particlisation` in `summary.json` (element counts, closure, end time,
   wall time of the surface finder).
 
 `config/collisions/stage_a.json` sets `particlisation.enabled = false` (Stage A and the Stage B scripts are unchanged: fixed 6 fm/c, no removal).
