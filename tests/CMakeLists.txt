@@ -5,6 +5,7 @@ add_executable(spf_tests
   test_eos.cpp
   test_eos_table.cpp
   test_eos_finite_T.cpp
+  test_eos_crossover.cpp
   test_shasta.cpp
   test_hydro1d.cpp
   test_hydro3d.cpp
