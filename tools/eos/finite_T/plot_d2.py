@@ -24,7 +24,7 @@ RHO_S, EPS_S = 0.153, 0.153*0.940
 STARTS = {2: (5.65, 8.125), 3: (7.35, 11.625), 4: (7.55, 13.875)}
 COL = {"eos_two_phase": "#1f4e9c", "eos_maxwell": "#7f7f7f", "eos_crossover": "#d95f02", "eos_cp_Tc120": "#1b9e77", "eos_cp_Tc107": "#7570b3"}
 LAB = {"eos_two_phase": "two-phase (T_c = 142.5 MeV)", "eos_maxwell": "Maxwell", "eos_crossover": "crossover",
-       "eos_cp_Tc120": "CP family, T_c = 120 MeV", "eos_cp_Tc107": "CP family, T_c = 107.4 MeV"}
+       "eos_cp_Tc120": "CP family, T_c = 120 MeV", "eos_cp_Tc107": "CP family, T_c = 107.4 MeV (c_v < 0)"}
 
 
 def pseudo_line(z):
@@ -106,21 +106,22 @@ def main():
     ax.plot([], [], color="k", lw=1.3, label="binodal (solid)"); ax.plot([], [], color="k", ls="--", lw=0.9, label="isothermal spinodal (dashed)")
     ax.scatter([], [], s=6, color="k", alpha=0.5, label="isentropic spinodal, table nodes (dots)")
     ax.set_xlim(0, 12.5); ax.set_ylim(0, 160); ax.set_xlabel("rho / rho_s"); ax.set_ylabel("T (MeV)")
-    ax.set_title("One parameter (plasma floor B_f) lowers the critical point", loc="left"); ax.legend(frameon=False, loc="upper right", fontsize=6.5)
+    ax.set_title("One parameter (plasma floor B_f) lowers the critical point", loc="left"); ax.legend(frameon=False, loc="lower left", fontsize=6)
     fig.tight_layout(); fig.savefig(os.path.join(a.out, "eos_cp_family_T_rho.png"), dpi=200); plt.close(fig)
     # ---------------------------------------------------------------- isentropes
     fig, axs = plt.subplots(1, 3, figsize=(7.2, 2.8), sharey=True, gridspec_kw=dict(wspace=0.06))
     num["isentropes"] = {}
     for ax, (Eb, (y0, x0)) in zip(axs, STARTS.items()):
-        yg = np.linspace(y0, 0.5, 400)
+        yg = np.linspace(y0, 1.0, 400)
         for k in COL:
             e, v, sig = isentrope(tabs[k], y0*RHO_S, x0*EPS_S, yg)
             ax.plot(yg, v, color=COL[k], lw=1.2 if k in ("eos_two_phase", "eos_crossover") else 0.9, ls="-" if k != "eos_maxwell" else ":", label=LAB[k])
             num["isentropes"].setdefault(f"{Eb}AGeV", {})[k] = dict(s_over_rho=sig, vs2_min=float(v.min()), y_at_min=float(yg[v.argmin()]),
-                                                                  vs2_lt0_y_range=[float(yg[v < 0].min()), float(yg[v < 0].max())] if (v < 0).any() else None)
-        ax.axhline(0, color="k", lw=0.5); ax.set_xlim(0.5, 8.0); ax.set_ylim(-0.25, 0.45)
-        ax.set_title(f"{Eb} A GeV start: rho = {y0} rho_s, eps = {x0} eps_s", loc="left", fontsize=7); ax.set_xlabel("rho / rho_s (expansion: right to left)")
-    axs[0].set_ylabel("v_s^2 at fixed s/rho"); axs[2].legend(frameon=False, loc="upper left", fontsize=6)
+                                                                  vs2_lt0_y_range=[float(yg[v < 0].min()), float(yg[v < 0].max())] if (v < 0).any() else None, T_start_MeV=float(tabs[k].field("T", np.array(x0*EPS_S), np.array(y0*RHO_S))*1000))
+        ax.axhline(0, color="k", lw=0.5); ax.set_xlim(1.0, 7.8); ax.set_ylim(-0.6, 1.0)
+        ax.set_title(f"{Eb} A GeV", loc="left"); ax.text(0.03, 0.04, f"start ({y0}, {x0})", transform=ax.transAxes, fontsize=6)
+        ax.set_xlabel("rho / rho_s (expansion: right to left)")
+    axs[0].set_ylabel("v_s^2 at fixed s/rho"); axs[2].legend(frameon=False, loc="upper left", fontsize=5.5)
     fig.subplots_adjust(left=0.08, right=0.99, bottom=0.17, top=0.9); fig.savefig(os.path.join(a.out, "eos_crossover_vs2_isentropes.png"), dpi=200); plt.close(fig)
     # ---------------------------------------------------------------- p(eps)
     fig, axs = plt.subplots(1, 3, figsize=(7.2, 2.6), gridspec_kw=dict(wspace=0.28))

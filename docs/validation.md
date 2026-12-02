@@ -1505,3 +1505,99 @@ C3: the chain deviation of the synthetic test state (-4 %) is the closure of its
 
 *(a) Share of final particles by origin for each mode (two-phase EoS; Maxwell within 0.7 percentage points). (b) Surface share versus switching density for both EoS (thermal mode) and
 share of the surface energy flux inside the coexistence region.*
+
+## D2 (WP11) - crossover equation of state and critical-point family (2026-12-01)
+
+Construction and parameters: `docs/eos_finite_T.md`, sections 7 - 9; decisions S35 (crossover), S36 (critical-point family), S37 (definitions). Tools: `tools/eos/finite_T/eos_crossover.py`,
+`crossover_scan.py`, `check_d2.py`, `plot_d2.py`, `make_finite_T_table.py --model crossover | cp`, `tools/collisions/plot_d2_event.py`. Tables (git-ignored) with SHA-256 in `docs/eos_finite_T.md` section 9.
+
+### T1 - tables against the exact model (CPU, `check_d2.py`)
+
+| test | crossover | CP family T_c = 120 | CP family B_f = 9 (T_c = 107.4) | tolerance | result |
+|---|---|---|---|---|---|
+| thermodynamic identity: max \|p0 - (T s - eps + mu rho)\| / max(\|p0\|, 1 MeV/fm^3), nodes on or above the cold curve | 5.82e-11 | 8.92e-11 | 1.01e-10 | 1e-8 | pass |
+| exact model at the tabulated T, 150 random nodes: max relative error of eps / p0 / mu / s | 2.64e-08 / 1.61e-10 / 5.14e-10 / 6.18e-08 | 1.89e-07 / 8.07e-11 / 6.15e-10 / 2.31e-07 | 7.98e-08 / 2.28e-08 / 6.47e-09 / 1.47e-07 | 1e-6 | pass |
+| same, 24 nodes with the largest change under halving of the T grid | 5.85e-12 / 3.9e-15 / 1.3e-15 / 1.0e-15 | 3.7e-13 / 7.2e-16 / 7.4e-16 / 6.3e-14 | 5.4e-12 / 1.3e-15 / 1.3e-15 / 4.0e-12 | 1e-6 | pass |
+| nodes re-evaluated exactly (change under halving > 1e-6) / largest change of the other nodes p0, T, mu, s | 97 / 9.6e-07, 9.7e-07, 3.3e-07, 2.2e-08 | 216 / 9.95e-07, 5.7e-07, 7.0e-07, 2.2e-08 | 331 / 9.96e-07, 7.6e-07, 9.99e-07, 2.2e-08 | 1e-6 | pass |
+| energy residual of the re-evaluated nodes | 6.8e-12 | 9.2e-12 | 8.1e-12 | 1e-10 | pass |
+
+p0 and mu relative to max(|value|, 1 MeV/fm^3 resp. 1 MeV), T and s relative to the value. Before the exact re-evaluation the change under halving reached p0 1.96e-05 (crossover), 7.4e-06 (T_c = 120) and 0.31 (B_f = 9, from the columns with eps(T) not monotone, see T2).
+
+### T2 - stability
+
+| test | measured | tolerance | result |
+|---|---|---|---|
+| crossover, dense scan (T = 0.5, 1, ..., 250 MeV x rho = 0 ... 16 rho_s step 0.01; 401851 points): chi_B = (d rho/d mu)_T > 0 | chi_B <= 0 at 935 points, all in the nuclear liquid-gas region of the hadron phase (rho <= 0.67 rho_s, T <= 24 MeV); elsewhere min 1.48e-05 fm^-3 MeV^-1 | > 0 outside the liquid-gas region | pass |
+| crossover, dense scan: c_v = T ds/dT | min 1.62e-03 fm^-3, 0 points <= 0 | > 0 | pass |
+| crossover, dense scan: v_s^2 at fixed s/rho outside the liquid-gas region | min 3.59e-05 (T = 0.5 MeV, rho = 0.68 rho_s, edge of that region), 0 points <= 0; min at rho >= rho_s 0.0133 (T = 0.5 MeV, rho = 6.57 rho_s) | > 0 | pass |
+| crossover, canonical table grid (2361 T rows): f'' at rho >= rho_s / v_s^2 at rho >= rho_s / c_v | min 20.86 MeV fm^3 / 0.0133 / 2.8e-04 fm^-3 | > 0 | pass |
+| crossover table (bicubic reader port): v_s^2 at the 445706 nodes on or above the cold curve, rho >= rho_s | min 0.00979 (rho = 5.90 rho_s, eps = 8.05 eps_s, T = 14.4 MeV), 0 nodes <= 0; without the first node above the cold curve 0.0129; at the 404633 cell centres 0.0130, 0 <= 0 | > 0 | pass |
+| crossover table, rho < rho_s | 6 nodes with v_s^2 < 0, min -0.0206: the same nodes and values as the two-phase and the Maxwell tables (nuclear liquid-gas region, inherited) | reported | reported |
+| crossover table: T(eps) and s(eps) increasing along every column | 0 and 0 violations | 0 | pass |
+| cold curve of the crossover against the two-phase table | max \|diff\| 4.4e-16 GeV/fm^3 for rho <= 4.20 rho_s, 1.3e-15 for rho >= 10.86 rho_s; different only for 4.22 - 10.84 rho_s (max 0.0317 GeV/fm^3 at 7.06 rho_s) | equal outside the transition | pass |
+| CP family T_c = 120: c_v at the canonical nodes; eps(T) monotone in every column | min 2.8e-04 fm^-3, 0 negative; 0 non-monotone columns | > 0 | pass |
+| CP family B_f = 9: same | c_v < 0 at 10175 node pairs (min -10.6 fm^-3) at T = 143.2 - 163.4 MeV, rho = 2.6 - 6.3 rho_s; 188 non-monotone columns | > 0 | **FAIL** (expected failure, declared; `docs/eos_finite_T.md` section 8) |
+
+Second attempt for the low-T_c member: c_v scan for B_f = 7.0 - 9.0 (T = 100 - 170 MeV): c_v > 0 for B_f <= 7.4 (T_c = 115.7 MeV), c_v < 0 for B_f >= 7.5. The table with B_f = 9 is kept and marked; a member between 115.7 and 120 MeV was not generated.
+
+Critical points and spinodals (canonical lattice; v_s^2 at fixed s/rho by finite differences):
+
+| table | T_c (MeV) | rho_c (rho_s) | isentropic spinodal, rho >= 1.5 rho_s | end point | T = 0 isothermal spinodal (rho_s) |
+|---|---|---|---|---|---|
+| two-phase (WP2b, for reference) | 142.50 | 2.94 | 0 - 111.94 and 140.05 - 142.27 MeV | 111.94 MeV | 5.488 / 8.610 |
+| CP T_c = 120 (B_f = 6.928857) | 119.9975 - 120.0000 | 5.62 | 0 - 119.35 MeV | 119.35 MeV, 5.84 rho_s | 5.50 / 8.60 (lattice) |
+| CP B_f = 9 | 107.3775 - 107.3800 | 5.86 | 0 - 104.455 MeV (plus 143.2 - 145.45, 147.35 - 147.55, 159.15 - 163.5 MeV in the c_v < 0 region) | 104.455 MeV, 6.30 rho_s | 5.50 / 8.60 (lattice) |
+
+Crossover transition (decision S37): pseudo-transition line and half-maximum width in `docs/eos_finite_T.md` section 7; at T = 0 the mixing region is 4.390 - 10.845 rho_s (two-phase coexistence 4.497 - 10.457 rho_s),
+mu = 1678.2 - 1720.9 MeV (width 42.7 MeV); chi_B half-maximum interval at T = 0.5 MeV 5.02 - 10.19 rho_s, peak at 7.64 rho_s; the chi_B maximum exists up to T = 156 MeV.
+
+v_s^2 along the isentropes through the starting points (`plot_d2.py`, figure `eos_crossover_vs2_isentropes.png`; s/rho and T at the start from each table):
+
+| start (rho/rho_s, eps/eps_s) | two-phase | Maxwell | crossover | CP T_c = 120 | CP B_f = 9 |
+|---|---|---|---|---|---|
+| 2 A GeV (5.65, 8.125) | T = 54.7 MeV, s/rho = 2.744, min v_s^2 -0.094 (v_s^2 < 0 for 5.43 - 5.65 rho_s) | 63.5 MeV, 3.007, min 0.0163 | 64.4 MeV, 3.040, min 0.0336 | 54.7 MeV, 2.744, min -0.094 | 54.7 MeV, 2.744, min -0.094 |
+| 3 A GeV (7.35, 11.625) | 58.1 MeV, 3.357, min -0.297 (5.47 - 7.35) | 68.9 MeV, 3.587, min 0.0107 | 69.7 MeV, 3.617, min 0.0280 | 58.1 MeV, 3.357, min -0.298 | 58.0 MeV, 3.356, min -0.298 |
+| 4 A GeV (7.55, 13.875) | 100.5 MeV, 6.255, min -0.042 (5.92 - 7.04) | 102.1 MeV, 6.260, min 0.0257 | 102.8 MeV, 6.264, min 0.0621 | 100.5 MeV, 6.255, min -0.048 (5.51 - 7.06) | 100.9 MeV, 6.269, min -0.026 (5.99 - 6.88) |
+
+The crossover isentropes have short spikes of v_s^2 where they cross the hadron-side edge of the mixing region (rho of about 3.8 - 4.2 rho_s, low T): there chi_B changes over a few lattice steps and the bicubic derivative overshoots
+(the spikes are positive).
+
+### T3 - doctest on the reduced crossover table (`tests/test_eos_crossover.cpp`, `spf_tests -tc="D2*"`)
+
+| test | measured (CPU serial = CPU OpenMP = CUDA) | tolerance | result |
+|---|---|---|---|
+| D2.T3a `eos.model = table_crossover` parsed, uses a table, default path key, loads the test table (201 x 201) | as expected | exact | pass (all backends) |
+| D2.T3b 5 lattice points: p0, T, mu, s against the Python values | max relative deviation 0.000e+00 | 1e-10 | pass (all backends) |
+| D2.T3c v_s^2 (bicubic) at the 25456 lattice nodes with rho >= rho_s on or above the cold curve | min 0.005492 (eps = 1.09303 GeV/fm^3, rho = 0.8568 fm^-3), 0 nodes <= 0; equal to the Python value to 1e-8 | > 0 | pass (all backends) |
+| D2.T3d v_s^2 at the 25074 cell centres (four nodes above the cold curve, rho >= rho_s) | 2 centres with v_s^2 < 0 (min -0.019024 at rho = 4.36 rho_s, eps = 5.5 eps_s, T = 54 MeV; the other at 4.28 rho_s, -0.0017), the count and minimum equal to the Python reader | count = Python count | pass (declared: interpolation on the coarse test lattice, dy = 0.08 rho_s; the full table has 0 such centres, T2) |
+
+Full suites: CUDA Release (cuda-turing75, the GPU node, commit d71a844) `ctest` 2/2 passed (spf_tests 305 s); cpu-serial `ctest` 2/2 passed (2527 s); cpu-openmp built, `spf_tests -tc="D2*,T2b*"` 6/6 test cases passed
+(the full OpenMP suite was started but stopped: it shared the 16 cores with the table generation; not repeated).
+
+### T4, T5 - one 3 A GeV collision event (GPU)
+
+Event 0 of the Stage B pilot SMASH file (3 A GeV, seed 1), `--config config/collisions/common.json --config config/collisions/e3.json --config config/collisions/t_init_fixed.json`, dx = 0.2 fm, box 38 x 38 x 34 fm
+(190 x 190 x 170 cells), particlisation default (switching surface eps_sw = 4 eps_s, corona core_corona), CUDA build of commit d71a844 (T4) and e7aa3e6 (T5, `spf_collide` only).
+The enhancement is mom_N(t) / mom_N(t_init); after about 2.5 fm/c the removal of matter below eps_sw raises the normalised moments of the remaining fluid for every table, so the maximum is also given for t - t_init <= 2.5 fm/c.
+
+| table | status, steps | recovery failures | fluid end (fm/c) | N = 5 max (t <= 2.5) | N = 7 max (t <= 2.5) | N = 5 / N = 7 max over the event | unstable fraction peak | surface closure B / E | wall (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| crossover | fluid_end, 50 | 0 | 3.36 | 3.362 at 1.84 | 8.54 at 1.84 | 5.374 / 20.37 at 4.00 | 0.0203 | -0.0115 / -0.0115 | 9.1 |
+| two-phase | fluid_end, 51 | 0 | 3.68 | 7.535 at 1.76 | 60.70 at 1.84 | 7.535 / 60.70 | 0.0773 | -0.0118 / -0.0121 | 9.2 |
+| Maxwell | fluid_end, 51 | 0 | 3.68 | 3.434 at 1.76 | 9.63 at 1.84 | 5.303 / 19.70 at 4.08 | 0.0220 | -0.0117 / -0.0120 | 9.2 |
+| CP T_c = 120 (T5; `eos.model = table_two_phase`, `eos.table_path` = eos_cp_Tc120) | fluid_end, 53 | 0 | 3.60 | 8.082 at 1.84 | 69.10 at 1.84 | 8.082 / 69.10 | 0.0776 | -0.0113 / -0.0120 | 11.0 |
+
+T4 (0 recovery failures with table_crossover): **pass**. T5 (0 recovery failures with a CP-family table): **pass**. The crossover event behaves like the Maxwell event (no spinodal amplification);
+the T_c = 120 MeV table gives a larger N = 7 peak than the two-phase table on this event (its isentropic spinodal reaches 119 MeV). Single event: no statistical statement. The nonzero unstable fraction of the crossover and Maxwell runs
+(about 2 %) is the baryon fraction in cells with v_s^2 < 0 of the dilute hadronic region (rho < rho_s, nuclear liquid-gas region shared by all tables). Figure `docs/figures/eos_d2_event0_moments.png`.
+
+### Figures
+
+`docs/figures/eos_crossover_phase_T_rho.png`, `eos_cp_family_T_rho.png`, `eos_crossover_vs2_isentropes.png`, `eos_crossover_p_eps.png`, `eos_d2_event0_moments.png`.
+
+### Deviations from the brief (D2)
+
+* Critical-point family: one parameter (B_f) reaches T_c = 120 MeV and at least 107.4 MeV, not 100 MeV; the B_f = 9 member has c_v < 0 above T_c (expected failure above); the thermodynamically stable range of this parameter is T_c >= 115.7 MeV. Maxwell partners of the family not generated.
+* The 2, 3, 4 A GeV starting points of the isentropes are estimates from the t_init histogram of one pilot event, not trajectories.
+* cpu-openmp: only the D2 and T2b test cases were run (full suite stopped, see T3).
+* T3d: the reduced test table has 2 cell centres with v_s^2 < 0 (coarse-lattice interpolation); the doctest checks v_s^2 > 0 at the nodes and the declared count at the cell centres.

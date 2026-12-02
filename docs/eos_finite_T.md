@@ -108,3 +108,77 @@ sigma_T (a = 0.033 fm): 0 MeV: 11.588, 50 MeV: 9.805, 100 MeV: 2.866, 130 MeV: 0
     python tools/eos/finite_T/validate_eos2b.py --input <original eos2b.py>          # comparison with the reviewed module, quadrature accuracy
 
 Requires numpy and scipy (Python), nothing else.
+
+## 7. Crossover equation of state (WP11, decision S35, `eos.model = table_crossover`)
+
+**Construction.** The same pure phases as above (hadron gas with mean field, bag-model plasma), combined at every temperature and density by
+
+    p_X(T, mu) = p_H + Phi(p_Q - p_H; delta(T), L0),     Phi = max(0, .) * K_delta * K_L0  (convolutions in the pressure difference z = p_Q - p_H),
+
+with K_delta(z) = delta^2 / (2 (z^2 + delta^2)^(3/2)) and delta(T) of section 1 (the square-root smooth maximum of section 1 is max(0, .) * K_delta), and the compact triweight kernel
+K_L0(t) = 35 / (32 L0) (1 - (t/L0)^2)^3 for |t| < L0, half width L0 = 20 MeV/fm^3. There is no quintic join and no matching density: the branch is used at all densities and temperatures.
+Module `tools/eos/finite_T/eos_crossover.py`; the Legendre transform is computed parametrically (hadron state parametrised by the kinetic chemical potential mu0 for T > 0, by the density at T = 0),
+Phi and its derivatives by Gauss-Legendre quadrature in theta with z - delta tan(theta) on the three panels between the kernel edges (closed form for delta = 0).
+
+**Why this form (and not the proposed constant floor).** (i) Stability: Phi is convex in z with 0 <= dPhi/dz <= 1, and jointly convex and non-decreasing in (z, delta) (a positive average of the perspective
+delta phi_1(z/delta) of the convex square-root smooth maximum). With p_H, p_Q convex in (T, mu) and delta(T) convex, p_X is convex in (T, mu): chi_B = (d rho/d mu)_T > 0, c_v > 0 and v_s^2 > 0 wherever
+the hadron phase is stable; chi_B = (1 - Phi') chi_H + Phi' chi_Q + Phi'' (rho_Q - rho_H)^2 is strictly positive in the transition. Only the nuclear liquid-gas region of the hadron phase (rho <= 0.67 rho_s, T <= 24 MeV),
+where the crossover equals the hadron phase exactly, stays mechanically unstable, as in the two-phase and Maxwell tables. (ii) Cold curve: at T = 0 (delta = 0) p_X = p_H exactly for z <= -L0 and p_X = p_Q exactly for z >= L0.
+A square-root smooth maximum with a floor delta_0 > 0 would add delta_0^2 / (4 |z|) everywhere, e.g. a vacuum pressure delta_0^2/(4B) > 0 and negative eps at rho = 0, and shift the nuclear saturation point.
+The crossover cold curve equals the two-phase cold curve to 4.4e-16 GeV/fm^3 for rho <= 4.20 rho_s and to 1.3e-15 GeV/fm^3 for rho >= 10.86 rho_s (they differ only for 4.22 - 10.84 rho_s, by at most 0.0317 GeV/fm^3 at 7.06 rho_s).
+(iii) At high T delta(T) >> L0, so the crossover at mu = 0 is the low-density branch of section 1 (smoothed further by L0).
+
+**Choice of L0.** At T = 0 the transition spans the densities where 0 < dPhi/dz < 1: 4.390 - 10.845 rho_s for L0 = 20 (two-phase coexistence 4.497 - 10.457 rho_s), i.e. mu = 1678.2 - 1720.9 MeV (width 42.7 MeV).
+The smallest v_s^2 at rho >= 1.5 rho_s, T = 0, is 0.0034, 0.0067, 0.0133, 0.0262 for L0 = 5, 10, 20, 40 MeV/fm^3 (it scales with L0, the mu width as well); the density interval moves only by about 0.1 - 0.4 rho_s.
+L0 = 20 is the smallest of these values for which the minimum continuum v_s^2 (0.0133) exceeds the discretisation error of the tabulated v_s^2 next to the cold curve (|v_s^2| up to 0.0102 in the Maxwell table, section 4 item 6),
+so the table has v_s^2 > 0 at every node and cell centre at rho >= rho_s.
+
+**Pseudo-transition line (decision S37).** At fixed T: density of the maximum of chi_B over rho >= rho_s; the width is the interval where chi_B is above half its maximum. Measured on the scan (step 1 MeV in T, 0.01 rho_s in rho; rho/rho_s,
+in brackets the half-maximum interval, then the two-phase coexistence interval): T = 0.5 MeV: 7.64 (5.02 - 10.19; 4.50 - 10.46), 30: 7.56 (4.98 - 10.06; 4.47 - 10.32), 60: 7.21 (4.83 - 9.52; 4.39 - 9.73),
+90: 6.46 (4.46 - 8.37; 4.39 - 8.51), 110: 5.62 (4.01 - 7.15; 4.35 - 7.25), 120: 5.04 (3.66 - 6.34; 4.00 - 6.35), 130: 4.28 (3.15 - 5.35; 3.37 - 5.16), 140: 3.21 (1.86 - ; 2.46 - 3.69), 150: 1.60, 155: 1.74 MeV.
+The line runs through the middle of the coexistence region up to T_c of the two-phase table; above 140 MeV the half maximum is not reached on the low-density side, and above 156 MeV chi_B has no local maximum
+(the pure-phase crossing at mu = 0 is at T_max of about 157 MeV). Figure `docs/figures/eos_crossover_phase_T_rho.png`.
+
+**Other figures.** `eos_crossover_vs2_isentropes.png` (v_s^2 along the isentropes through the 2, 3, 4 A GeV starting points for the two-phase, Maxwell, crossover and critical-point tables) and `eos_crossover_p_eps.png`
+(p(eps) at rho = 3, 6, 9 rho_s), written by `tools/eos/finite_T/plot_d2.py`. The starting points are the densest-energy bin of the (rho, eps) histogram of event 0 of the Stage B pilot at t_init (two-phase run;
+bin centres (5.65, 8.125), (7.35, 11.625), (7.55, 13.875) in (rho/rho_s, eps/eps_s) for 2, 3, 4 A GeV; an estimate, not a trajectory).
+
+## 8. Critical-point family (WP11, decision S36)
+
+The family keeps the two-phase construction of sections 1 - 3 and changes one parameter, the floor B_f of the plasma matching density b(T) = smax(1.0047 rho_Q,coex(T) c(T), B_f).
+For T above the point where the pure-phase coexistence density drops below B_f the plasma side of the quintic join is held at B_f; a larger B_f makes the join wider and convex at a lower temperature.
+b(T) stays non-increasing in T (the condition for c_v > 0 found in WP2b), and at T = 0 a(0) = 4.2059 rho_s is unchanged and b(0) = 10.5038 rho_s moves to 10.5068 (B_f = 6.928857) and 10.5154 rho_s (B_f = 9).
+
+| member | B_f (rho_s) | T_c (MeV, canonical grid: last T with f'' < 0 / next node) | rho_c (rho_s) | isentropic spinodal (v_s^2 < 0 at rho >= 1.5 rho_s, canonical) | end point (T, rho/rho_s) | T = 0 isothermal spinodal (rho_s, lattice 0.02) |
+|---|---|---|---|---|---|---|
+| `eos_two_phase` (S18) | 3.5875 | 142.4975 / - | 2.94 | 0 - 111.94 MeV and 140.05 - 142.27 MeV | 111.94 MeV | 5.488 / 8.610 (exact) |
+| `eos_cp_Tc120` | 6.928857 | 119.9975 / 120.0000 | 5.62 | 0 - 119.35 MeV | 119.35 MeV, 5.84 | 5.50 / 8.60 |
+| `eos_cp_Tc107` | 9.0 | 107.3775 / 107.3800 | 5.86 | 0 - 104.455 MeV; also 143.20 - 145.45, 147.35 - 147.55, 159.15 - 163.50 MeV (where c_v < 0) | 104.455 MeV, 6.30 | 5.50 / 8.60 |
+
+T_c as a function of B_f (bisection on min f'' of the quintic): 3.5875 -> 142.5, 5 -> 132-134, 6 -> 126-128, 6.928857 -> 120.0, 8.5 -> 108.03, 9.0 -> 107.38, 9.5 -> 107.71, 10 -> 108.37 MeV: this parameter cannot move T_c below about 107 MeV
+(for larger B_f the quintic over the wider interval overshoots and becomes concave again). A critical point near 100 MeV needs a second parameter, e.g. the high-T shrinking of the hadron matching density u_a = 0.8 with B_f = 9
+(min f'' = +2.4 MeV fm^3 at 100 MeV, -149 at 90 MeV); not tabulated. Shifting the cut-off window Tcut and Tc_ref by 20 or 40 MeV does not move T_c (141.85 MeV).
+In contrast to the two-phase table, the isentropic spinodal of the T_c = 120 MeV member reaches almost up to T_c (it closes 0.65 MeV below T_c, against 30.6 MeV below for B_f = 3.5875; 2.9 MeV below for B_f = 9). Figure `docs/figures/eos_cp_family_T_rho.png`.
+Maxwell partners of the family were not generated.
+
+**Thermodynamic stability of the family (known failure of the B_f = 9 member).** The T_c = 120 MeV member has c_v > 0 at every canonical node (minimum 2.8e-4 fm^-3) and eps(T) increasing in every column.
+The B_f = 9 member (T_c = 107.4 MeV) is **not** thermodynamically stable: c_v < 0 at 10175 canonical node pairs (minimum T ds/dT = -10.6 fm^-3) at T = 143.2 - 163.4 MeV, rho = 2.6 - 6.3 rho_s, and eps(T) is not monotone
+in 188 of the 801 table columns (the inversion then picks one branch; the table itself has T(eps) and s(eps) increasing at all nodes). Cause: above T_c the quintic join spans [a(T), B_f] = [0.54 - 1.25, 9.0] rho_s, and its
+interior T dependence (fixed by the end values of the X branch at the receding a(T) and by delta(T)) is no longer convex. A scan of c_v (T = 100 - 170 MeV, rho = 1 - 9 rho_s, step 0.5 MeV x 0.1 rho_s) gives
+c_v > 0 for B_f <= 7.4 (minimum 0.0035 at B_f = 7.4) and c_v < 0 near 160 MeV for B_f >= 7.5 (and also at 143 - 147 MeV for B_f >= 8.5). With B_f alone the stable family therefore spans
+T_c = 115.7 MeV (B_f = 7.4) to 142.5 MeV; the B_f = 9 table is kept as generated, marked as unstable, and is not recommended for runs (it was not used for the collision check).
+
+## 9. WP11 tables
+
+Same lattice and format as the production tables (801 x 801, step 0.05 eps_s, 0.02 rho_s; `docs/eos_table_format.md`), git-ignored, in `data/eos/generated/`; generated with
+
+    python tools/eos/finite_T/make_finite_T_table.py all --model crossover --nproc 16                                              # 2361 T rows, 0 kink nodes
+    python tools/eos/finite_T/make_finite_T_table.py all --model cp --name eos_cp_Tc120 --B-f 6.928857 --tc-refine 120.0 --nproc 16   # T grid refined around 120 MeV, 362 kink nodes
+    python tools/eos/finite_T/make_finite_T_table.py all --model cp --name eos_cp_Tc107 --B-f 9.0 --tc-refine 107.38 --nproc 16      # 258 kink nodes
+    python tools/eos/finite_T/crossover_scan.py --out scan.npz --coex                                                                # dense scan (check T2, phase diagram)
+    python tools/eos/finite_T/check_d2.py --scan scan.npz --json d2_checks.json && python tools/eos/finite_T/plot_d2.py --scan scan.npz
+
+SHA-256 of the `.bin` files: `eos_crossover` `01c21ea892294c3d736e20bc7bd15b7516ab350d2674dee7a2fc4fd8a1ff8842`, `eos_cp_Tc120` `2affa408ef9d67ba3e8f5859c9bf6d0a0333b4098a4fd7dcfabf35514f00b3aa`,
+`eos_cp_Tc107` `023df8f41081aa4695ca99e4306faf3243d0a95f2d91788ab9a3dabf06791818`. The reduced crossover test table (201 x 201) and `crossover_reference.json` are committed in `data/eos/test/` for `tests/test_eos_crossover.cpp`.
+Run with `eos.model = table_crossover` (path `eos.table_path_crossover`), or `eos.model = table_two_phase` with `eos.table_path` set to `eos.table_path_cp_Tc120` / `eos.table_path_cp_Tc107`.
+Wall time on 16 cores (canonical stage): crossover 2074 s, family members 8274 s and 8171 s (shared with other work).

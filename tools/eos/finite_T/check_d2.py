@@ -93,10 +93,12 @@ def monotone(t, ab):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--work", default=os.path.join(ROOT, "data", "eos", "generated")); ap.add_argument("--scan", required=True)
-    ap.add_argument("--json", required=True); ap.add_argument("--nproc", type=int, default=16); a = ap.parse_args()
+    ap.add_argument("--json", required=True); ap.add_argument("--nproc", type=int, default=16)
+    ap.add_argument("--skip", nargs="*", default=[], help="table stems to leave out"); a = ap.parse_args()
     R = {}; rng = np.random.default_rng(2026)
-    tabs = {k: Tab(os.path.join(a.work, k)) for k in ("eos_crossover", "eos_cp_Tc120", "eos_cp_Tc107", "eos_two_phase", "eos_maxwell")}
-    for k in ("eos_crossover", "eos_cp_Tc120", "eos_cp_Tc107"):
+    tabs = {k: Tab(os.path.join(a.work, k)) for k in ("eos_crossover", "eos_cp_Tc120", "eos_cp_Tc107", "eos_two_phase", "eos_maxwell")
+            if os.path.exists(os.path.join(a.work, k + ".json")) and k not in a.skip}
+    for k in [q for q in ("eos_crossover", "eos_cp_Tc120", "eos_cp_Tc107") if q in tabs]:
         R.setdefault("T1", {})[k] = t1(k, tabs[k], a.work, a.nproc, rng); print(k, "T1", json.dumps(R["T1"][k]))
     # ---------------- T2: crossover stability
     z = dict(np.load(a.scan)); T = z["T"]; y = z["y"]; rho = y*RHO_S; hT = float(z["hT"])
@@ -128,11 +130,16 @@ def main():
     i_, j_ = np.unravel_index(np.argmin(np.where(ab & hiT[None, :], v, np.inf)), v.shape)
     R["T2_table"]["vs2_min_at"] = dict(x=float(i_*t.dx), y=float(j_*t.dy), T_MeV=float(t.F["T"][i_, j_]*1000))
     tp = tabs["eos_two_phase"]; d = np.abs(t.emin - tp.emin)
-    R["T2_cold_curve"] = dict(max_abs_diff_y_lt_4p3_GeV_fm3=float(d[yt < 4.3].max()), max_abs_diff_y_gt_10p9_GeV_fm3=float(d[yt > 10.9].max()),
+    R["T2_cold_curve"] = dict(max_abs_diff_y_le_4p2_GeV_fm3=float(d[yt <= 4.2 + 1e-9].max()), max_abs_diff_y_ge_10p86_GeV_fm3=float(d[yt >= 10.86 - 1e-9].max()),
+                              support_of_diff_gt_1e12_y=[float(yt[d > 1e-12].min()), float(yt[d > 1e-12].max())],
                               max_abs_diff_GeV_fm3=float(d.max()), at_y=float(yt[d.argmax()]))
+    lo = {}
+    for k in ("eos_two_phase", "eos_maxwell", "eos_crossover"):
+        v, ab, yt = table_vs2(tabs[k]); m = ab & (yt[None, :] < 1) & (yt[None, :] > 0); lo[k] = dict(vs2_min=float(v[m].min()), vs2_neg_nodes=int(((v <= 0) & m).sum()))
+    R["T2_table_rho_lt_rhos_all_tables"] = lo
     print("T2", json.dumps({k: R[k] for k in ("T2_canonical", "T2_table", "T2_cold_curve")}))
     # ---------------- CP family
-    for k in ("eos_cp_Tc120", "eos_cp_Tc107"):
+    for k in [q for q in ("eos_cp_Tc120", "eos_cp_Tc107") if q in tabs]:
         c = dict(np.load(os.path.join(a.work, "canonical_" + k[4:] + ".npz"))); vsc, fpp, cvc = canonical_vs2(c); Tg = c["T"]; yy = c["y"]
         sel = (yy >= 1.5) & (yy <= 12.0); mn = fpp[:, sel].min(axis=1); iT = int(np.where(mn < 0)[0].max())
         neg = np.array([(vsc[i, yy >= 1.5] < 0).any() for i in range(len(Tg))]); iv = []
