@@ -1,8 +1,7 @@
-# SMASH as hadronic afterburner (WP10c, D1) - status: source reading only
+# SMASH as hadronic afterburner (WP10c, D1)
 
-This file currently holds task 1 of the package (what SMASH 3.4.2's List modus does with our particle lists). The runner
-`tools/afterburner/`, the tests A1-A5 and the user instructions are NOT done yet (see `docs/validation.md`, section D1, once written).
-All statements below were read from the SMASH-3.4.2 sources (`src/listmodus.cc`, `src/include/smash/listmodus.h`, `src/propagation.cc`,
+Sect. 1 - 6: what SMASH 3.4.2's List modus does with our particle lists (read from the sources). Sect. 7: how to run the afterburner. Sect. 8: output format.
+Measured tests: `docs/validation.md`, section D1. Decisions S32 - S34. All statements of Sect. 1 - 6 were read from the SMASH-3.4.2 sources (`src/listmodus.cc`, `src/include/smash/listmodus.h`, `src/propagation.cc`,
 `src/include/smash/input_keys.h`, `src/include/smash/experiment.h`, `src/oscaroutput.cc`).
 
 ## 1. List modus configuration keys (`Modi: List:`)
@@ -67,10 +66,27 @@ interaction with `# interaction in n out m ... type T` followed by incoming and 
 from the start list (ID = row number of the input) through collisions and decays to label the final particles as
 thermal / corona / mixed.
 
-## 7. Status
+## 7. Running it
 
-Written but NOT yet run (SMASH lives on the GPU node; the GPU job was never accepted, see the report of the package):
-`tools/afterburner/spf_afterburner.py` (runner), `test_afterburner.py` (A1-A3), `analyse_d1.py` (A4), `d1_job.sh` (one job: build, spf_collide,
-spf_sample, afterburner); config block `afterburner` in `config/defaults.json`. The pure-Python parts (OSCAR reader/writer, collisions-file parser,
-origin tracing, SMASH config writer) were smoke-tested on synthetic input only. Not done: measured tests, validation section D1, decision rows
-S32-S34 (reserved), user instructions. SMASH 3.4.2's default `input/particles.txt` has the deuteron commented out, so no deuterons are formed.
+```
+export SPF_SMASH=<smash build>/smash          # SMASH 3.4.2 executable (build recipe: tools/smash/BUILD.md)
+spf_sample --surface <base> --out <dir> sampler.n_samples=10 ...                  # sampler output: <dir>/sampled.oscar + sampled.json
+python3 tools/afterburner/spf_afterburner.py --sampler-dir <dir> --out <ab_dir> afterburner.mode=full
+```
+
+Keys (`config/defaults.json`, block `afterburner`; override as `afterburner.key=value`): `mode` full* / decays_only / off (S32); `end_time_fm` (> 0: absolute end time) or
+`end_time_after_last_fm` = 80* (last formation time of the list + this value); `time_step_fm` 0.1; `potentials` none* / skyrme_symmetry (needs a 1 fm lattice, about 12 times slower);
+`em_decays` off* / on; `provenance` true*; `jobs` (processes, 0 = cores - 1); `seed`; `smash_particles_file` ("" = `<smash build>/../input/particles.txt`); `keep_smash_files`. Each sample is
+one SMASH run (List modus, `Filename`, `Nevents` 1, `Only_Final`, extended particle output; collisions output with `Print_Start_End` for the provenance), the seed of sample k is `seed * 100003 + k`.
+The runner takes the thermal / corona split from the sampler JSON (`thermal_range`; SMASH ids are the input row numbers, checked per sample) and stops with an error if SMASH is missing.
+
+Cost: about 57 s per sample on one core, 70 % of it start-up of SMASH (see `docs/validation.md`, D1, A5). `tools/afterburner/d1_job.sh` is the whole chain on the GPU node (build, fluid, sampling,
+afterburner, tests); `test_afterburner.py` (A1 - A3), `analyse_d1.py` (A4), `recompute_A2.py`.
+
+## 8. Output
+
+`<ab_dir>/afterburner.oscar`: OSCAR2013, same 12 columns as the sampler file, one block per sample (`# event k ensemble 0 out n`), final particles (SMASH ids kept in the ID column; times and positions as written by SMASH at the end of the run; not post-processed). `afterburner.json`: per sample `input` / `final` (counts per PDG, N, E, Px, Py, Pz, B, Q),
+`conservation` (dB, dQ, dE against the file and against the SMASH mass shell, dP), `interactions` (collisions, decays, collisions and decays later than last formation + dt, `mean_ncoll_final_particles`), `provenance`
+(`n_thermal`, `n_corona`, `n_mixed`: final particles whose ancestors were all thermal / all corona / both), SMASH log counters, wall times. `afterburner_provenance.npz`: `origin_<k>` (0 thermal, 1 corona, 2 mixed, 3 unknown),
+aligned with the rows of block k, and `id_<k>`, `time_inter_<k>`, `type_inter_<k>` (interaction times and SMASH process types). Mode `off` returns the input unchanged. Not kept: SMASH's full collision history (deleted unless `keep_smash_files`).
+Limits: provenance is a statement about ancestry in SMASH's history (a final pion from a decay of a Delta that came from a thermal nucleon and a corona pion is `mixed`); with `full` 62 % of the final particles are `mixed`.

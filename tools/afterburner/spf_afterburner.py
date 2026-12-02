@@ -112,9 +112,14 @@ def energy_on_smash_masses(arr, table):
     """Energy if the particles are put on the SMASH mass shell with unchanged momenta (what the List modus does)."""
     if not table.mass or len(arr) == 0:
         return None
-    m = np.array([table.m(p) for p in arr[:, 9]])
-    m = np.where(np.isnan(m), arr[:, 4], m)
-    return float(np.sqrt(m * m + arr[:, 6] ** 2 + arr[:, 7] ** 2 + arr[:, 8] ** 2).sum())
+    # listmodus / particledata.cc: only STABLE particles (width < 1e-5 GeV, ParticleType::width_cutoff) are put on the pole-mass shell;
+    # resonances keep the four-momentum of the file (they are only re-set to the file mass if off the file's own mass shell)
+    pdg = arr[:, 9].astype(int)
+    m = np.array([table.m(p) for p in pdg])
+    w = np.array([table.width.get(int(p), 1.0) for p in pdg])
+    stable = (w < 1.0e-5) & ~np.isnan(m)
+    e_shell = np.sqrt(np.where(stable, m, 0.0) ** 2 + arr[:, 6] ** 2 + arr[:, 7] ** 2 + arr[:, 8] ** 2)
+    return float(np.where(stable, e_shell, arr[:, 5]).sum())
 
 
 def same_position_groups(arr):
