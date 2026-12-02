@@ -21,6 +21,7 @@ DEFAULTS = {
     "em_decays": "off", "seed": 1, "jobs": 0, "provenance": True, "smash_particles_file": "",
     "skyrme_A_MeV": -209.2, "skyrme_B_MeV": 156.4, "skyrme_tau": 1.35, "symmetry_S_pot_MeV": 18.0,
     "lattice_half_size_fm": [40.0, 40.0, 50.0], "lattice_cell_fm": 1.0, "keep_smash_files": False,
+    "samples_per_process": 0, "cache_dir": "",
 }
 
 
@@ -131,9 +132,9 @@ def same_position_groups(arr):
     return sum(1 for v in keys.values() if v > 2)
 
 
-def smash_config(c, in_dir, in_name, end_time, seed):
+def smash_config(c, in_dir, in_name, end_time, seed, nevents=1):
     L = ["Logging:", "    default: INFO", "General:", "    Modus: List", "    Time_Step_Mode: Fixed",
-         f"    Delta_Time: {c['time_step_fm']}", f"    End_Time: {end_time:.6f}", f"    Randomseed: {seed}", "    Nevents: 1",
+         f"    Delta_Time: {c['time_step_fm']}", f"    End_Time: {end_time:.6f}", f"    Randomseed: {seed}", f"    Nevents: {nevents}",
          "Collision_Term:", "    Force_Decays_At_End: true"]
     if c["mode"] == "decays_only":
         L.append("    No_Collisions: true")
@@ -153,13 +154,16 @@ def smash_config(c, in_dir, in_name, end_time, seed):
 
 
 def parse_collisions(path):
-    """Start list (ids, pdgs, p3) and the interactions (type, time, in_ids, out_ids) of a SMASH OSCAR2013 collisions file."""
-    start, inter = None, []
+    """Per event of a SMASH OSCAR2013 collisions file (Print_Start_End): list of (start, interactions); start = (ids, pdgs, p3),
+    interactions = (type, time, in_ids, out_ids). Particle ids restart at 0 in every event (Particles::reset); the caller checks this."""
+    events, start, inter = [], None, []
     lines = open(path).read().splitlines()
     i, n = 0, len(lines)
     while i < n:
         ln = lines[i]
         if ln.startswith("# event") and " in " in ln:
+            if start is not None:
+                events.append((start, inter)); inter = []
             k = int(ln.split()[-1]); rows = [lines[i + 1 + j].split() for j in range(k)]
             start = (np.array([int(r[10]) for r in rows]), np.array([int(r[9]) for r in rows]),
                      np.array([[float(r[6]), float(r[7]), float(r[8])] for r in rows]).reshape(-1, 3))
@@ -174,7 +178,9 @@ def parse_collisions(path):
             i += 1 + nin + nout
         else:
             i += 1
-    return start, inter
+    if start is not None:
+        events.append((start, inter))
+    return events
 
 
 def trace_origin(n_in, n_thermal, inter):
@@ -188,47 +194,53 @@ def trace_origin(n_in, n_thermal, inter):
     return org
 
 
-def run_sample(args):
-    k, arr_in, n_thermal, c, smash, workdir, end_time = args
-    d = os.path.join(workdir, f"sample_{k:03d}")
+def run_chunk(args):
+    """One SMASH process for the samples `ks` (List modus, one event per sample, Nevents = len(ks)). Returns one result dict per sample."""
+    ks, arrs, nths, c, smash, workdir, end_time, cache = args
+    d = os.path.join(workdir, f"chunk_{ks[0]:03d}")
     os.makedirs(d, exist_ok=True)
-    res = {"k": k}
     t0 = time.time()
-    write_oscar_blocks(os.path.join(d, "in.oscar"), [(0, arr_in)], generator="spf_afterburner input")
-    open(os.path.join(d, "config.yaml"), "w").write(smash_config(c, d, "in.oscar", end_time, int(c["seed"]) * 100003 + k))
+    write_oscar_blocks(os.path.join(d, "in.oscar"), [(i, a) for i, a in enumerate(arrs)], generator="spf_afterburner input")
+    open(os.path.join(d, "config.yaml"), "w").write(smash_config(c, d, "in.oscar", end_time, int(c["seed"]) * 100003 + ks[0], len(ks)))
     out = os.path.join(d, "smash_out")
+    cmd = [smash, "-i", os.path.join(d, "config.yaml"), "-o", out, "-f"] + (["-t", cache] if cache else [])
     with open(os.path.join(d, "smash.log"), "w") as log:
         t1 = time.time()
-        rc = subprocess.call([smash, "-i", os.path.join(d, "config.yaml"), "-o", out, "-f"], stdout=log, stderr=subprocess.STDOUT,
-                             cwd=os.path.dirname(os.path.abspath(smash)))
-        res["wall_smash_s"] = time.time() - t1
-    res["rc"] = rc
+        rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(os.path.abspath(smash)))
+        wall_smash = time.time() - t1
     logtxt = open(os.path.join(d, "smash.log"), errors="replace").read()
-    res["log_n_error"] = len(re.findall(r"\bERROR\b|\bFATAL\b", logtxt))
-    res["log_n_same_position"] = len(re.findall(r"same position|same 4-position", logtxt))
-    res["log_n_unknown_pdg"] = len(re.findall(r"does not recognize pdg", logtxt))
-    res["log_unformed_warning"] = "unformed particles" in logtxt
-    if rc != 0 or not os.path.exists(os.path.join(out, "particle_lists.oscar")):
-        res["ok"] = False
-        res["log_tail"] = logtxt[-1500:]
-        return res
-    cols, blocks = read_oscar_blocks(os.path.join(out, "particle_lists.oscar"))
-    fin = [b for (lab, kind), b in blocks if kind == "out"]
-    res["ok"] = len(fin) == 1
-    res["cols"] = cols
-    res["final"] = fin[-1] if fin else np.zeros((0, len(cols)))
+    rows = re.findall(r"INFO\s+Experiment\s+:\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+\d+\s+\d+\s+([\d.]+) \[s\]", logtxt)
+    startup = float(rows[0]) if rows else None          # SMASH's own computing time at the first printed time step of the first event
+    base = {"rc": rc, "chunk_wall_s": wall_smash, "chunk_n": len(ks), "startup_s": startup, "log_n_error": len(re.findall(r"\bERROR\b|\bFATAL\b", logtxt)),
+            "log_n_same_position": len(re.findall(r"same position|same 4-position", logtxt)),
+            "log_n_unknown_pdg": len(re.findall(r"does not recognize pdg", logtxt)), "log_unformed_warning": "unformed particles" in logtxt,
+            "tabulations_found": len(re.findall(r"Tabulation found", logtxt)), "tabulations_calculated": len(re.findall(r"Calculating integral", logtxt))}
+    res = []
+    fin_blocks = []
+    if rc == 0 and os.path.exists(os.path.join(out, "particle_lists.oscar")):
+        cols, blocks = read_oscar_blocks(os.path.join(out, "particle_lists.oscar"))
+        fin_blocks = [b for (lab, kind), b in blocks if kind == "out"]
+    events = []
     if c["provenance"] and os.path.exists(os.path.join(out, "full_event_history.oscar")):
-        start, inter = parse_collisions(os.path.join(out, "full_event_history.oscar"))
-        res["start_ok"] = False
-        if start is not None:
-            ids, pdgs, p3 = start
-            res["start_ok"] = bool(len(ids) == len(arr_in) and np.array_equal(ids, np.arange(len(arr_in)))
-                                   and np.array_equal(pdgs, arr_in[:, 9].astype(int)) and np.allclose(p3, arr_in[:, 6:9], rtol=0, atol=1e-6))
-        res["inter"] = inter
-        res["origin"] = trace_origin(len(arr_in), n_thermal, inter) if res["start_ok"] else None
-        if not c["keep_smash_files"]:
-            os.remove(os.path.join(out, "full_event_history.oscar"))
-    res["wall_total_s"] = time.time() - t0
+        events = parse_collisions(os.path.join(out, "full_event_history.oscar"))
+    for i, k in enumerate(ks):
+        r = dict(base); r["k"] = k
+        r["wall_smash_s"] = wall_smash / len(ks); r["wall_total_s"] = (time.time() - t0) / len(ks)
+        r["ok"] = bool(rc == 0 and len(fin_blocks) == len(ks))
+        if not r["ok"]:
+            r["log_tail"] = logtxt[-1500:]
+            res.append(r); continue
+        r["cols"] = cols; r["final"] = fin_blocks[i]
+        if i < len(events):
+            (ids, pdgs, p3), inter = events[i]
+            arr_in = arrs[i]
+            r["start_ok"] = bool(len(ids) == len(arr_in) and np.array_equal(ids, np.arange(len(arr_in)))
+                                 and np.array_equal(pdgs, arr_in[:, 9].astype(int)) and np.allclose(p3, arr_in[:, 6:9], rtol=0, atol=1e-6))
+            r["inter"] = inter
+            r["origin"] = trace_origin(len(arr_in), nths[i], inter) if r["start_ok"] else None
+        res.append(r)
+    if not c["keep_smash_files"] and os.path.exists(os.path.join(out, "full_event_history.oscar")):
+        os.remove(os.path.join(out, "full_event_history.oscar"))
     return res
 
 
@@ -268,15 +280,20 @@ def afterburn(sampler_dir, out_dir, cfg=None, smash=None, prefix="sampled", samp
                     "inter": [], "wall_smash_s": 0.0, "wall_total_s": 0.0, "rc": 0} for k, arr, nth in order]
     else:
         work = os.path.join(out_dir, "smash_work")
+        cache = c["cache_dir"] or os.environ.get("SPF_SMASH_CACHE", "") or os.path.join(out_dir, "smash_tabulations")
+        os.makedirs(cache, exist_ok=True)
+        n_per = int(c["samples_per_process"]) or len(order)
+        chunks = [order[i:i + n_per] for i in range(0, len(order), n_per)]
+        a_list = [([x[0] for x in ch], [x[1] for x in ch], [x[2] for x in ch], c, smash, work, end_time, os.path.abspath(cache)) for ch in chunks]
         with cf.ProcessPoolExecutor(max_workers=njobs) as ex:
-            results = list(ex.map(run_sample, [(k, arr, nth, c, smash, work, end_time) for k, arr, nth in order]))
+            results = [r for rr in ex.map(run_chunk, a_list) for r in rr]
     wall = time.time() - t_start
     final_blocks, summaries, prov = [], [], {}
     inp = {k: (arr, nth) for k, arr, nth in order}
     for r in results:
         k = r["k"]; arr_in, nth = inp[k]
         s = {"k": k, "ok": bool(r["ok"]), "rc": r.get("rc")}
-        for key in ("log_n_error", "log_n_same_position", "log_n_unknown_pdg", "log_unformed_warning", "wall_smash_s", "wall_total_s", "log_tail"):
+        for key in ("log_n_error", "log_n_same_position", "log_n_unknown_pdg", "log_unformed_warning", "wall_smash_s", "wall_total_s", "log_tail", "chunk_wall_s", "chunk_n", "startup_s", "tabulations_found", "tabulations_calculated"):
             if key in r:
                 s[key] = r[key]
         s["input"] = {**totals(arr_in), "E_on_smash_masses": energy_on_smash_masses(arr_in, table), "n_thermal": nth,

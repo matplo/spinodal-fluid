@@ -168,7 +168,9 @@
     "symmetry_S_pot_MeV": 18.0,
     "lattice_half_size_fm": [40.0, 40.0, 50.0],
     "lattice_cell_fm": 1.0,
-    "keep_smash_files": false
+    "keep_smash_files": false,
+    "samples_per_process": 0,
+    "cache_dir": ""
   },
   "sampler": {
     "surface": "",
