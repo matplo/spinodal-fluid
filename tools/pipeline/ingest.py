@@ -73,6 +73,7 @@ def build_unit(edir, state_id, eos_label, eos_id, eps_sw, scenario, impact, work
     post_path, ab_info = afterburner_hook.run_afterburner(ab_cfg, os.path.join(edir, "sampled.oscar"), workdir, ab_seed)
     t_ab = time.time() - t_ab
     post = pre if post_path == os.path.join(edir, "sampled.oscar") else pc.read_oscar_events(post_path)
+    prov = np.load(ab_info["provenance_npz"]) if ab_info.get("provenance_npz") else None
     if len(post) != len(pre):
         raise RuntimeError("afterburner returned %d event blocks for %d samples" % (len(post), len(pre)))
     cfg_used = json.load(open(os.path.join(edir, "config_used.json")))
@@ -96,15 +97,20 @@ def build_unit(edir, state_id, eos_label, eos_id, eps_sw, scenario, impact, work
         corona_ids = set(c["id"][t1:].astype(np.int64).tolist()) if cor.get("appended") else set()
         d = b["cols"]
         ids = d["id"].astype(np.int64)
-        origin = np.full(len(ids), pc.ORIGIN_AFTERBURNER, dtype=np.int32)
-        origin[np.isin(ids, list(thermal_ids))] = pc.ORIGIN_THERMAL
-        origin[np.isin(ids, list(corona_ids))] = pc.ORIGIN_CORONA
+        if prov is not None and ("origin_%d" % k) in prov:
+            origin = np.asarray(prov["origin_%d" % k], dtype=np.int32)
+            if len(origin) != len(ids):
+                raise RuntimeError("provenance of sample %d has %d entries for %d particles" % (k, len(origin), len(ids)))
+        else:
+            origin = np.full(len(ids), pc.ORIGIN_AFTERBURNER, dtype=np.int32)
+            origin[np.isin(ids, list(thermal_ids))] = pc.ORIGIN_THERMAL
+            origin[np.isin(ids, list(corona_ids))] = pc.ORIGIN_CORONA
         pdg = d["pdg"].astype(np.int32)
         part = {"px": d["px"], "py": d["py"], "pz": d["pz"], "E": d["p0"], "mass": d["mass"], "pdg": pdg,
                 "charge": d["charge"].astype(np.int32), "baryon": pc.baryon_number_vec(pdg) if len(pdg) else np.zeros(0, np.int32), "origin": origin}
         e = {"state_id": state_id, "eos_id": eos_id, "eps_sw": eps_sw, "e_lab_gev": scenario.get("energy_gev", np.nan), "impact_fm": impact,
              "sample": k, "seed": int(samp["seed"]), "split": split, "surface_closed": int(closed),
-             "n_total": len(pdg), "n_thermal": int((origin == 0).sum()), "n_corona": int((origin == 1).sum()), "n_afterburner": int((origin == 2).sum()),
+             "n_total": len(pdg), "n_thermal": int((origin == 0).sum()), "n_corona": int((origin == 1).sum()), "n_afterburner": int((origin >= 2).sum()),
              "B_net": int(part["baryon"].sum()), "Q_net": int(part["charge"].sum()), "eos_label": eos_label,
              "unit": "s%05d_%s_sw%s" % (state_id, eos_label, pc.eps_tag(eps_sw)), "particles": part}
         for name, code in pc.MULT_PDG.items():

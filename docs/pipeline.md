@@ -104,7 +104,11 @@ Examples: `tools/pipeline/scenarios/`.
   sampler list (`thermal_range` of the sample summary), everything else is 2. With mode "off" no particle has origin 2.
 * A non-zero exit or a missing output marks the unit failed (stage afterburner). The mode and the runner's summary are stored in the config group of the dataset.
 
-D1 can plug in by naming its runner in `afterburner.command` (for example `["python3", "tools/afterburner/run_afterburner.py", "--input", "{input}", "--output", "{output}", "--seed", "{seed}"]`);
+**Built-in runner (integration of D1):** with `afterburner.mode` = `full` or `decays_only` and no `afterburner.command`, the hook calls
+`tools/afterburner/spf_afterburner.py` in-process (SMASH from `afterburner.smash` or `SPF_SMASH`, tabulation cache from `afterburner.cache_dir` or
+`SPF_SMASH_CACHE`, all other `afterburner.*` keys as in `docs/afterburner.md`). SMASH re-assigns particle IDs, so the origin flag is taken from the runner's
+provenance arrays: 0 thermal, 1 corona, 2 mixed ancestry or produced by the afterburner, 3 unknown (`events/n_afterburner` counts codes 2 and 3).
+An external runner can still be named in `afterburner.command` (for example `["python3", "tools/afterburner/run_afterburner.py", "--input", "{input}", "--output", "{output}", "--seed", "{seed}"]`);
 if its call differs from this contract, a small wrapper script is enough. Not exercised in this package (D1 was not merged): only mode "off" is tested.
 
 ## 5. Dataset format (S39)
@@ -114,7 +118,7 @@ One HDF5 file per chunk (`schema = spf_pipeline_dataset`, `schema_version = 1`);
 | group / dataset | content |
 |---|---|
 | `particles/{px,py,pz,E,mass}` | float32, GeV, concatenated over events; frame of the fluid run (collision frame) |
-| `particles/{pdg,charge,baryon,origin}` | int32; baryon number from the PDG code; origin 0 thermal, 1 corona, 2 afterburner |
+| `particles/{pdg,charge,baryon,origin}` | int32; baryon number from the PDG code; origin 0 thermal, 1 corona, 2 afterburner (mixed ancestry or produced), 3 unknown |
 | `events/offset`, `events/n_particles` | CSR index: event i = `particles[offset[i] : offset[i] + n_particles[i]]` |
 | `events/state_id, eos_id, eos_label, eps_sw, e_lab_gev, impact_fm, sample, seed, split, surface_closed, unit` | identification: initial-state id (SMASH event number), EoS (label, index in the scenario list), switching density [eps_s], beam energy, impact parameter, sample index, sampler seed of the sample, split (0 train / 1 val / 2 test) |
 | `events/n_total, n_thermal, n_corona, n_afterburner, n_p, n_pbar, n_n, n_nbar, n_pip, n_pim, n_pi0, n_Kp, n_Km, B_net, Q_net` | multiplicities (all particles of the sample), net baryon number and charge |

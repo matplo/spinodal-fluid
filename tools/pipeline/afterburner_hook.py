@@ -3,7 +3,10 @@
 run_afterburner(cfg, oscar_in, workdir, seed) -> (oscar_out_path, info)
 
   cfg["mode"] = "off"      pass-through: oscar_out = oscar_in, nothing is run, info = {"mode": "off"}.
-  cfg["mode"] = anything else: the external runner given by cfg["command"] (a list; the placeholders {input}, {output}, {seed}, {config},
+  cfg["mode"] = "full" | "decays_only" without cfg["command"]: the built-in runner tools/afterburner/spf_afterburner.py (package D1) is called
+  in-process (SMASH path from cfg["smash"] or SPF_SMASH); origins come from its provenance arrays (codes 0 thermal, 1 corona,
+  2 mixed/produced, 3 unknown), returned as info["provenance_npz"].
+  cfg["mode"] = anything else with cfg["command"]: the external runner given by cfg["command"] (a list; the placeholders {input}, {output}, {seed}, {config},
   {workdir} are replaced) is run. Contract of the runner:
     * input  : OSCAR2013 particle list (the sampler output: one event block per sample, the corona appended), columns t x y z mass p0 px py pz pdg ID charge;
     * output : OSCAR2013 particle list with the same columns and the same number of event blocks in the same order (the "# event N ensemble 0 out M"
@@ -18,7 +21,32 @@ run_afterburner(cfg, oscar_in, workdir, seed) -> (oscar_out_path, info)
 import json
 import os
 import subprocess
+import sys
 import time
+
+_AB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "afterburner")
+
+
+def _run_spf_afterburner(cfg, oscar_in, workdir, seed):
+    """Built-in runner: tools/afterburner/spf_afterburner.py (package D1). SMASH re-assigns particle IDs, so the origin of the
+    final particles is taken from the runner's provenance arrays (afterburner_provenance.npz), not from IDs."""
+    if _AB_DIR not in sys.path:
+        sys.path.insert(0, _AB_DIR)
+    import spf_afterburner
+    ab_cfg = {k: v for k, v in cfg.items() if k not in ("runner", "command", "cwd", "smash")}
+    ab_cfg["seed"] = int(seed) % 2147483647
+    prefix = os.path.splitext(os.path.basename(oscar_in))[0]
+    out_dir = os.path.join(workdir, "afterburner")
+    t0 = time.time()
+    summary = spf_afterburner.afterburn(os.path.dirname(oscar_in), out_dir, cfg=ab_cfg, smash=cfg.get("smash") or None, prefix=prefix)
+    info = {"mode": cfg.get("mode"), "runner": "spf_afterburner", "seconds": time.time() - t0,
+            "n_samples": summary.get("n_samples"), "n_ok": summary.get("n_ok"), "end_time_fm": summary.get("end_time_fm")}
+    if summary.get("n_ok") != summary.get("n_samples"):
+        raise RuntimeError("afterburner: %s of %s samples ok" % (summary.get("n_ok"), summary.get("n_samples")))
+    prov = os.path.join(out_dir, "afterburner_provenance.npz")
+    if os.path.exists(prov):
+        info["provenance_npz"] = prov
+    return os.path.join(out_dir, "afterburner.oscar"), info
 
 
 def run_afterburner(cfg, oscar_in, workdir, seed):
@@ -26,6 +54,8 @@ def run_afterburner(cfg, oscar_in, workdir, seed):
     if mode == "off":
         return oscar_in, {"mode": "off", "seconds": 0.0}
     cmd = (cfg or {}).get("command")
+    if not cmd and (cfg or {}).get("runner", "spf_afterburner") == "spf_afterburner":
+        return _run_spf_afterburner(cfg, oscar_in, workdir, seed)
     if not cmd:
         raise RuntimeError("afterburner.mode = %r needs afterburner.command (a list of arguments with {input} {output} {seed} {config} {workdir})" % mode)
     out = os.path.join(workdir, "afterburner_out.oscar")
