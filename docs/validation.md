@@ -1535,7 +1535,7 @@ End time (decision S33), `full`, end time = last formation + 150 fm, mean over 5
 20 fm: 8.4, 30 fm: 2.8, 40 fm: 1.1, 60 fm: 0.32, 80 fm: 0.14, 100 fm: 0.04. Multiplicities at 80 and 150 fm agree (p 183.64 / 183.60, n 224.12 / 224.16, pi- 76.28 / 76.32, K+ 3.76 / 3.86).
 80 fm was kept. The potential variant (`skyrme_symmetry`, 1 fm lattice) and `em_decays = on` ran to the end for event 0 (10 of 10 samples each, 705 s and 45.6 s per event); they were not analysed.
 
-Cost: SMASH's own log (event 0 `full`, sample 0) reports 42.8 s of computing time before the first time step (start-up: particle and decay tables, Pythia) and 61.4 s in total, so about 70 % of
+Cost (first version, superseded by R1 below): SMASH's own log (event 0 `full`, sample 0) reports 42.8 s of computing time before the first time step (start-up: particle and decay tables, Pythia) and 61.4 s in total, so about 70 % of
 a sample is start-up. The List modus reads several events per process; the runner starts one process per sample (simple, and the samples stay independent), so running the K samples of one event in one
 process would cut the cost per event by about a factor of K (not implemented, not measured).
 
@@ -1546,3 +1546,23 @@ from the stored outputs of the same run with `recompute_A2.py` (no second SMASH 
 ![D1 modes](figures/d1_afterburner_modes.png)
 
 *Proton and pi- rapidity and pT spectra (|y| < 0.5), proton pair ratio and multiplicities for `off`, `decays_only` and `full`, 5 events x 10 samples; error bars are statistical (counts) or from the pair counts.*
+
+### D1, follow-up R1: start-up cache and K samples per SMASH process
+
+Job `tools/afterburner/r1_job.sh` (CPU only, 20-core node, SMASH 3.4.2, event 0 / events 0 - 4 of the same sampler output as D1, commit 978ff6a), `tools/afterburner/bench_r1.py`. Wall times are
+those of the whole SMASH process; "start-up" is SMASH's own computing time printed at its first time step.
+
+| id | test | measured | tolerance | result | backend |
+|---|---|---|---|---|---|
+| R1a | tabulation cache, `full`, 1 sample, 1 core | cold (empty cache): 61.9 s wall, start-up 43.18 s, 250 tabulations calculated; warm (shared cache of 250 files, 1012 kB): start-up 0.35 - 0.42 s, 250 found, 0 calculated | reported | cache works | SMASH 3.4.2, CPU |
+| R1b | warm cache, one process per sample, 1 core, `full` | 26.2 s per sample (range 23.3 - 41.9 s, 10 samples): the first-event cost remains | reported | information | SMASH 3.4.2, CPU |
+| R1b | warm cache, K = 10 samples in one process, 1 core, `full` | 42.8 s for 10 samples = 4.28 s per sample; first event 34.2 s, events 1 - 9 0.65 - 1.35 s (mean 0.81 s) | reported | information | SMASH 3.4.2, CPU |
+| R1b | the same for `decays_only` | one process per sample 0.84 - 1.07 s (mean 0.94 s); K = 10 in one process 2.3 s = 0.23 s per sample; start-up 0.02 s | reported | information | SMASH 3.4.2, CPU |
+| R1c | 19 concurrent processes, each K = 10 samples (events 0 - 4 cycled, 190 samples), warm cache | `full`: wall of the whole run 58.7 s, per process 53.0 - 57.4 s (mean 55.3 s), 3.24 samples/s, **5.53 core-s per sample**, start-up 0.44 s; `decays_only`: 6.7 s, per process 3.4 - 5.7 s, 28.4 samples/s, **0.44 core-s per sample**, start-up 0.03 s; all 38 processes exit code 0, 190 of 190 samples ok in each mode | reported | information | SMASH 3.4.2, CPU (19 processes on 20 cores) |
+| R1c | planning, 1000 fluid events of 10 samples (extrapolation of R1c: provisional) | `full` 5.5e4 core-s = 15.4 core-h = 0.81 h on 19 cores (before R1: 157 core-h = 8.3 h); `decays_only` 4.4e3 core-s = 1.2 core-h = 3.9 min on 19 cores | reported | information | |
+| R1d | regression A1 - A3 with the new default (cache shared, one process per event with 10 samples), events 0 - 4 | A1: in 27282 = out 27282, 50 of 50 read, 0 same-position messages, 0 unknown-PDG; A2: max dB = 0, max dQ = 0, max rel dE = 2.13e-8, max dP = 4.4e-8 GeV; A3: 0 particles with width > 1e-5 GeV left; provenance start list matched in 50 of 50 samples | as D1 | pass | SMASH 3.4.2, CPU |
+| R1d | multiplicities per sample, `decays_only` / `full` (earlier run in brackets) | p 183.80 / 184.14 (183.08 / 183.64); pi- 77.36 / 77.38 (77.24 / 76.28); K+ 3.12 / 3.46 (3.08 / 3.76); Lambda 1.00 / 1.56 (0.98 / 1.60); collisions per sample 854.96 (852.08); provenance `full` 56.9 thermal / 180.5 corona / 379.1 mixed | statistical agreement | agree within the statistics of 50 samples | SMASH 3.4.2, CPU |
+
+What dominates the start-up: (1) the resonance-integral tabulations, 43.2 s per process, removed by SMASH's own cache (`-t`); (2) a first-collision-event cost of about 34 s per process that the cache does not remove (absent in
+`decays_only`), amortised by running the samples of an event in one process; its origin inside SMASH was not identified. Not measured: K > 10 per process, several fluid events per process, a cold cache with many processes starting at once.
+Details: `docs/afterburner.md`, Sect. 9. Raw data: `bench.json` of the job (artifact).

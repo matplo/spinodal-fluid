@@ -76,11 +76,11 @@ python3 tools/afterburner/spf_afterburner.py --sampler-dir <dir> --out <ab_dir> 
 
 Keys (`config/defaults.json`, block `afterburner`; override as `afterburner.key=value`): `mode` full* / decays_only / off (S32); `end_time_fm` (> 0: absolute end time) or
 `end_time_after_last_fm` = 80* (last formation time of the list + this value); `time_step_fm` 0.1; `potentials` none* / skyrme_symmetry (needs a 1 fm lattice, about 12 times slower);
-`em_decays` off* / on; `provenance` true*; `jobs` (processes, 0 = cores - 1); `seed`; `smash_particles_file` ("" = `<smash build>/../input/particles.txt`); `keep_smash_files`. Each sample is
-one SMASH run (List modus, `Filename`, `Nevents` 1, `Only_Final`, extended particle output; collisions output with `Print_Start_End` for the provenance), the seed of sample k is `seed * 100003 + k`.
+`em_decays` off* / on; `provenance` true*; `jobs` (processes, 0 = cores - 1); `seed`; `cache_dir` (SMASH tabulation cache, Sect. 9; "" = `$SPF_SMASH_CACHE`, else `<out>/smash_tabulations`); `samples_per_process` (0* = all samples of the event in one SMASH process); `smash_particles_file` ("" = `<smash build>/../input/particles.txt`); `keep_smash_files`. Each sample is
+one event of a SMASH run (List modus, `Filename`, `Nevents` = samples of the process (Sect. 9), `Only_Final`, extended particle output; collisions output with `Print_Start_End` for the provenance), the seed of sample k is `seed * 100003 + k`.
 The runner takes the thermal / corona split from the sampler JSON (`thermal_range`; SMASH ids are the input row numbers, checked per sample) and stops with an error if SMASH is missing.
 
-Cost: about 57 s per sample on one core, 70 % of it start-up of SMASH (see `docs/validation.md`, D1, A5). `tools/afterburner/d1_job.sh` is the whole chain on the GPU node (build, fluid, sampling,
+Cost: see Sect. 9 (start-up cache and batching; about 5.5 core-s per sample for `full` with K = 10 samples per process, 0.44 core-s for `decays_only`). `tools/afterburner/d1_job.sh` is the whole chain on the GPU node (build, fluid, sampling,
 afterburner, tests); `test_afterburner.py` (A1 - A3), `analyse_d1.py` (A4), `recompute_A2.py`.
 
 ## 8. Output
@@ -90,3 +90,30 @@ afterburner, tests); `test_afterburner.py` (A1 - A3), `analyse_d1.py` (A4), `rec
 (`n_thermal`, `n_corona`, `n_mixed`: final particles whose ancestors were all thermal / all corona / both), SMASH log counters, wall times. `afterburner_provenance.npz`: `origin_<k>` (0 thermal, 1 corona, 2 mixed, 3 unknown),
 aligned with the rows of block k, and `id_<k>`, `time_inter_<k>`, `type_inter_<k>` (interaction times and SMASH process types). Mode `off` returns the input unchanged. Not kept: SMASH's full collision history (deleted unless `keep_smash_files`).
 Limits: provenance is a statement about ancestry in SMASH's history (a final pion from a decay of a Delta that came from a thermal nucleon and a corona pion is `mixed`); with `full` 62 % of the final particles are `mixed`.
+
+## 9. Start-up cost, tabulation cache and several samples per process (R1)
+
+Measured with `tools/afterburner/bench_r1.py` (`docs/validation.md`, D1, R1). Two separate one-time costs per SMASH process were found:
+
+1. **Resonance-integral tabulations: 43.2 s per process when the cache is cold, 0.37 - 0.42 s when it is warm.** SMASH computes the spectral-function integrals of its
+   resonances at start-up (250 files, 1012 kB in total here) and can store them. `src/smash.cc`, command-line documentation: option `-t <dir>` / `--tabulations <dir>`
+   "Overrides the path where tabulations are read from and written to"; "By default, the tabulations folder is created next to the output directory" - and the runner of the first
+   version gave every sample its own output directory, so every sample recomputed them. `src/isoparticletype.cc` (`cache_integral`): the files are `<name>.bin`, they are re-used if the hash of the
+   particle and decay-mode input and the SMASH version match (otherwise recomputed), and writing is protected by a file lock per tabulation, so several concurrent SMASH processes can share one directory
+   (a process that finds the lock taken skips caching and computes the integral itself). The runner passes `-t <cache>`; the directory is `afterburner.cache_dir`, else the environment variable
+   `SPF_SMASH_CACHE`, else `<out>/smash_tabulations`. Production jobs should set `SPF_SMASH_CACHE` once to a persistent directory and warm it with one run before starting many processes
+   (otherwise processes that start together at an empty cache all compute the integrals).
+2. **First collision event of a process: about 34 s, later events 0.65 - 1.35 s (mean 0.81 s).** In the SMASH log of a `full` process with 10 events (warm cache) the first event takes 34.2 s of computing time, events 1 - 9
+   between 0.65 and 1.35 s each. The cost is absent in `decays_only` (first event 0.02 s). It is not removed by the tabulation cache and SMASH 3.4.2 has no option for it that I found; it is
+   most likely work done at first use inside the collision finder (cross-section and resonance look-ups are filled on demand; I did not profile SMASH further, so the cause is not identified). It is paid once per process,
+   so the number of samples per process is what matters.
+
+Samples per process: the List modus reads one event after another from one file (`Filename`, `Nevents` = number of blocks; `listmodus.cc`, `next_event_` keeps the read position), the output
+files then hold one block per event. The runner writes the K samples of an event as K blocks of one input file (`afterburner.samples_per_process` = 0: all in one process, n > 0: chunks of n; chunks run in parallel,
+`afterburner.jobs`). Per-sample outputs stay separable: the k-th final block is the k-th sample, particle ids restart at 0 in every event (checked per sample by comparing the start list of the collisions
+output with the input rows: 50 of 50 samples), and B, Q, E, P are checked per sample as before. Samples of one process share one random-number stream (seed `seed * 100003 + first sample of the chunk`) and a different
+number of samples per process gives a different, equally valid, set of random numbers; results agree statistically with one process per sample (D1, R1). The end time is common to the events of a process (last
+formation time of the event + 80 fm, as before).
+
+Planning: wall time of a `full` process with K samples is about 34.6 s + 0.81 s (K - 1) on a free core, about 1.3 times that with 19 processes running on the 20-core node. Larger K amortises the fixed cost further: several fluid events can be run in one process by
+concatenating their sampler lists into one input (not implemented; the runner takes one sampler directory); a projection (not measured) is 1.5 core-s per sample at K = 100.
