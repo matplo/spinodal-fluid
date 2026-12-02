@@ -157,7 +157,10 @@ def load_scenario(path):
     with open(path) as f:
         text = f.read()
     if path.endswith((".yaml", ".yml")):
-        import yaml
+        try:
+            import yaml  # type: ignore
+        except ImportError as e:
+            raise RuntimeError("YAML scenario files require PyYAML (pip install pyyaml)") from e
         return yaml.safe_load(text)
     return json.loads(text)
 
