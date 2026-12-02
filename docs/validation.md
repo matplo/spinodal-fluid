@@ -1505,3 +1505,44 @@ C3: the chain deviation of the synthetic test state (-4 %) is the closure of its
 
 *(a) Share of final particles by origin for each mode (two-phase EoS; Maxwell within 0.7 percentage points). (b) Surface share versus switching density for both EoS (thermal mode) and
 share of the surface energy flux inside the coexistence region.*
+
+
+## WP10d - dataset pipeline (2026-12-02)
+
+In-place sampling (S38), dataset format and split (S39), driver (S40); user instructions in `docs/pipeline.md`. Tests: doctest `spf_tests -tc="P1*"` (CPU and CUDA) and
+`python3 tools/pipeline/test_pipeline.py` (P2 needs `SPF_PIPELINE_BIN`, `SPF_PIPELINE_OSCAR`). Measurements of P6: GPU node (TITAN RTX, 20 cores), CUDA Release build `cuda-turing75`, 3 A GeV central, SMASH events 0-9 of the Stage B pilot file, dx = 0.2 fm,
+core_corona, K = 5, `sampler.threads` = 8.
+
+| test | what | measured | tolerance | result | backend |
+|---|---|---|---|---|---|
+| P1 | particle list of in-place sampling against `spf_collide` file + `spf_sample`, same seed (Glauber state, test table, 4 samples, 396 baryons) | `sampled.oscar` byte-identical | identical | pass | Serial, OpenMP, CUDA (`spf_tests -tc="P1*"`: CUDA run part of 8 cases / 96 assertions, all pass) |
+| P1 (real event) | event 0 of the 3 A GeV pilot, table_two_phase, dx = 0.4 fm, 5 samples, B_target 202: `sampled.oscar` and `sampled.json` (without timings) | byte-identical, json equal | identical | pass | OpenMP (manual run) |
+| seed rule | `pipeline_common.derive_seed` against `samples[].seed` of a collision run (3 samples); 2400 seeds of 20 states x 3 EoS x 4 eps_sw x 10 samples | 3 of 3 equal; 2400 distinct | equal / distinct | pass | - |
+| P2 | resumability: 6 units (3 states x 2 EoS, eps_sw 4, K = 2, dx = 0.5 fm), driver killed (SIGKILL of the process group) when 2 units were finished, restarted | 2 finished units untouched (file modification times equal), remaining 4 run, 6 of 6 done, 0 failed; 12 events; particle arrays equal to an uninterrupted run | all done, finished units not recomputed | pass | Serial (deterministic backend; OpenMP and CUDA runs are compared only by multiplicities) |
+| P3 | HDF5 round trip, 12 synthetic events | counts, all particle arrays, B and Q per sample, seeds, config attributes equal after write and read | equal | pass | - |
+| P4 | split: 40 states x 2 EoS x 2 eps_sw x 3 samples in 4 chunk files | 0 states in more than one split; states per split train / val / test = 29 / 4 / 7 (rule `hash`); rule `rank` for 10 states: 7 / 2 / 1, deterministic | none in two splits | pass | - |
+| P5 | export to the OmniLearned layout, 120 events, view detectable, label eos, read back | species ids 1-7 for p, pbar, pi+, pi-, K+, K-, n; all species in 1-8; padding rule (log pT != 0); read by the reimplementation of the fork reader. The fork's own loader imports (torch 2.15 installed in a scratch environment), but the run of the test with it was blocked by the safety check and has not been run | reader accepts files | pass with the reimplementation; fork loader not exercised | - |
+| suite | full `ctest --preset cuda-turing75` on the GPU node | 2 of 2 pass (spf_tests 314 s) | pass | pass | CUDA |
+| suite | cpu-serial: `spf_tests -tc="C*,P1*,T10a.7*,T7*"`; T4.1, T4.2, T4.4 fail on the CPU serial build **also on main (554d122)** with the same 6 failed assertions (growth-rate deviation > 10 %), and pass in the CUDA suite | see left | - | T4: pre-existing, not caused by this package | Serial |
+
+### P6 - throughput (one GPU job, 60 units = 10 initial states x {table_two_phase, table_maxwell} x eps_sw {2, 3, 4}, 300 samples)
+
+Wall time from the first scenario line to the last unit in `run.log`; the driver's own `run_report.json` of the second pass was overwritten by the resumability check at the end of the job (fixed afterwards: the report is also written as `run_report_<time>.json`), so the numbers of the second pass are recomputed from `units.jsonl`, `run.log` and `monitor.csv`.
+
+| fluid runs per GPU | wall [s] | units / hour | GPU utilisation mean (max) | GPU memory max [MiB] | CPU utilisation mean (max) [%] | failed |
+|---|---|---|---|---|---|---|
+| 1 | 1656 | 130.4 | 27.1 % (100 %) | 6314 | 21.9 (100) | 0 |
+| 2 | 998 | 216.4 | 45.8 % (100 %) | 6374 | 37.3 (82.5) | 0 |
+
+Mean per unit (wall seconds of one event inside its process, 1 / 2 runs per GPU): fluid process total 27.3 / 32.9 s, of which initial state 0.75 / 0.91, corona split 0.39 / 0.47, surface begin 0.28 / 0.32, fluid evolution 5.7 / 8.2, observables 2.0 / 2.3, surface finder 1.1 / 1.6,
+**in-place sampling (preparation of about 770 000 elements and K = 5 samples, 8 threads) 17.4 / 19.6 s**, ingestion (afterburner off, parsing, HDF5 write) 0.05 s. The sampling stage on the CPU dominates and keeps the GPU idle while it runs; a second process fills the gap
+(+66 % units/hour), more processes per GPU or more sampler threads are the next step (not measured). Elements per surface 7.7e5 (mean), peak host memory per process 472 MB.
+Bytes: 82 457 bytes per unit (5 samples, 2811 particles, gzip level 4, float32), 4.9 MB for the 60 units (the two chunk files of 1.1 MB each hold the second pass; `dataset_bytes.txt`: du of both output directories 2.28 MB each).
+The scaling of the sampling time with K was not measured (the preparation of the surface is common to the K samples).
+
+### Deviations (WP10d)
+
+* P5 with the fork's own loader: not run (safety check blocked the run); the reimplementation was used.
+* P2 on the GPU backend: not run (CUDA is not bit-reproducible); run with the Serial backend on the development machine.
+* Afterburner modes other than `off`: interface and hook only (package D1 not merged).
+* The Slurm array template (`tools/pipeline/slurm_array.sh`) and the `--task-index/--task-count` options were added after the measurement of P6 and have not been run.

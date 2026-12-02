@@ -49,7 +49,7 @@ class Pipeline:
     def __init__(self, scen, work, out, args):
         self.scen, self.work, self.out, self.args = scen, os.path.abspath(work), os.path.abspath(out), args
         self.name = scen.get("name", "scenario")
-        self.units_dir = os.path.join(self.work, "units")
+        self.units_dir = os.path.abspath(args.units_dir) if args.units_dir else os.path.join(self.work, "units")
         self.raw_dir = os.path.join(self.work, "raw")
         for d in (self.units_dir, self.raw_dir, self.out):
             os.makedirs(d, exist_ok=True)
@@ -60,6 +60,8 @@ class Pipeline:
         self.eos_labels = list(scen["eos"])
         self.eps_list = [float(x) for x in scen["eps_sw"]]
         self.ids = ingest.scenario_state_ids(scen)
+        # array tasks (Slurm): this process runs the states ids[task_index::task_count]; units, chunks and the report refer to all states
+        self.run_ids = self.ids[args.task_index::args.task_count] if args.task_count > 1 else list(self.ids)
         res = scen.get("resources", {})
         self.gpus = [int(g) for g in str(args.gpus if args.gpus is not None else ",".join(map(str, res.get("gpus", [])))).split(",") if g != ""]
         self.per_gpu = int(args.fluid_per_gpu or res.get("fluid_per_gpu", 1))
@@ -234,7 +236,7 @@ class Pipeline:
         jobs = []
         for e in self.eos_labels:
             for x in self.eps_list:
-                pending = [s for s in self.ids if not self.unit_done(s, e, x) and (not self.args.no_retry or unit_id(s, e, x) not in self.failed)]
+                pending = [s for s in self.run_ids if not self.unit_done(s, e, x) and (not self.args.no_retry or unit_id(s, e, x) not in self.failed)]
                 blocks, cur = [], []
                 for s in pending:
                     pos = self.event_numbers.index(s)
@@ -350,8 +352,9 @@ class Pipeline:
                "gpus": self.gpus, "fluid_per_gpu": self.per_gpu, "sampler_threads": self.sampler_threads}
         if mon:
             rep["utilisation"] = mon.summary()
-        with open(os.path.join(self.work, "run_report.json"), "w") as f:
-            json.dump(rep, f, indent=1)
+        for name in ("run_report.json", "run_report_%s.json" % time.strftime("%Y%m%d_%H%M%S")):
+            with open(os.path.join(self.work, name), "w") as f:
+                json.dump(rep, f, indent=1)
         log("done: %d/%d units, %d failed, %.1f units/hour this session" % (n_done, total, len(self.failed), rep["units_per_hour_this_session"] or 0), self.logf)
         return rep
 
@@ -441,6 +444,9 @@ def main():
     ap.add_argument("--monitor", action="store_true")
     ap.add_argument("--max-units", type=int, default=0, help="stop after launching jobs for about this many units (tests)")
     ap.add_argument("--merge-only", action="store_true")
+    ap.add_argument("--units-dir", default=None, help="directory of the per-unit files (default WORK/units); share it between array tasks")
+    ap.add_argument("--task-index", type=int, default=0, help="array task index: run the initial states ids[index::count]")
+    ap.add_argument("--task-count", type=int, default=1)
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, kill_children)
     signal.signal(signal.SIGINT, kill_children)
