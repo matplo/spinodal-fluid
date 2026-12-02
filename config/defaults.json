@@ -151,6 +151,27 @@
       "output_dir": ""
     }
   },
+  "afterburner": {
+    "mode": "full",
+    "potentials": "none",
+    "end_time_fm": -1.0,
+    "end_time_after_last_fm": 80.0,
+    "time_step_fm": 0.1,
+    "em_decays": "off",
+    "seed": 1,
+    "jobs": 0,
+    "provenance": true,
+    "smash_particles_file": "",
+    "skyrme_A_MeV": -209.2,
+    "skyrme_B_MeV": 156.4,
+    "skyrme_tau": 1.35,
+    "symmetry_S_pot_MeV": 18.0,
+    "lattice_half_size_fm": [40.0, 40.0, 50.0],
+    "lattice_cell_fm": 1.0,
+    "keep_smash_files": false,
+    "samples_per_process": 0,
+    "cache_dir": ""
+  },
   "sampler": {
     "surface": "",
     "output_prefix": "sampled",

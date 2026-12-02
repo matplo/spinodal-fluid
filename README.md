@@ -32,6 +32,7 @@ been measured so far.
 | WP6 | observables (moments, clumps, U_perp, phase plane), `spf_observe`, ensemble script | implemented, see `docs/validation.md` and `docs/observables.md` |
 | WP8 | linear-response library (dispersion relation, transport coefficients, G_k, Lalime), `spf_linear`, digitised Figs. 2-7 of arXiv:1007.1448 | implemented, see `docs/validation.md` (WP8); nuclear-EoS provider pending (WP2b) |
 | WP10a | switching (particlisation) surface: 4D iso-energy hypersurface finder on the GPU, initial slice, isochronous cross-check, surface file | implemented, see `docs/particlisation_format.md` and `docs/validation.md` (WP10a); the closure target 1e-3 at dx = 0.2 fm is not reached (reported) |
+| WP10c | SMASH as hadronic afterburner for the sampler output (`tools/afterburner/`): modes full / decays_only / off | implemented, see `docs/afterburner.md` and `docs/validation.md` (D1); start-up cache and K samples per process (R1): 5.5 core-s per sample, see D1 A5 / R1 |
 
 ## Build
 
