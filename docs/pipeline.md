@@ -37,6 +37,11 @@ the first 8 bytes of sha256("eos:" + label) and round(1000 eps_sw), reduced to 6
 different EoS or eps_sw from the same initial state are statistically independent. `pipeline_common.derive_seed` is checked against the seed stored in
 `sampled.json` (test `SeedAndSplitRules`). Every event table row stores its seed.
 
+**Cost of the sampling stage.** The time of the in-place sampling is the preparation of the sampler (chemical potential, densities and acceptance of every surface element), not the K draws.
+`sampler.mu_method = tabulated` (default, decision S38 (R1)) replaces the per-element root search by Chebyshev tables built once per process and validated against the exact quadrature; `exact` is the reference.
+The tables are shared by the events of one `spf_collide` process, so a block of several initial states per process (`spf.block_events`) amortises the one-off building. `sampled.json` holds the phase times
+(`preparation.seconds`) and the number of elements that used the tables.
+
 ## 2. Running a scenario on one GPU node
 
 ```sh

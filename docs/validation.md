@@ -1546,3 +1546,35 @@ The scaling of the sampling time with K was not measured (the preparation of the
 * P2 on the GPU backend: not run (CUDA is not bit-reproducible); run with the Serial backend on the development machine.
 * Afterburner modes other than `off`: interface and hook only (package D1 not merged).
 * The Slurm array template (`tools/pipeline/slurm_array.sh`) and the `--task-index/--task-count` options were added after the measurement of P6 and have not been run.
+
+
+## WP10d follow-up R1 - fast sampler preparation (2026-12-02)
+
+Profile of the in-place sampling stage (decision S38, key `sampler.mu_method`): the 17.4 s per unit measured on the GPU node in P6 are the preparation of the sampler (K = 5 draws take 0.01 s), not the drawing.
+Profile with the new phase timers (`preparation.seconds` in `sampled.json`), event 0 of the 3 A GeV pilot, table_two_phase, dx = 0.2 fm, 544 048 surface elements, 366 053 of them above the temperature cut, **development machine (16-core arm64, OpenMP), not the GPU node**:
+
+| threads | route | total [s] | mu_kin solve (thread sum) | species densities | spline flag | acceptance of space-like elements |
+|---|---|---|---|---|---|---|
+| 8 | exact | 4.30 | 16.5 s | 3.6 s | 2.0 s | 1.4 s |
+| 8 | tabulated (first event of a process, includes building 33 patches lazily) | 0.73 | 2.7 s | 0.04 s | 0.00 s | 1.35 s |
+
+(thread sums; the exact route is dominated by the root search for mu_kin, 69 % of the CPU time, then the species densities 15 %, the spline test 9 %, the acceptance 6 %.) With tabulation the speed-up of the preparation is 5.9 x on this machine
+(single-element cost 0.15 us against 25.7 us for the exact solve, test R1.4); the acceptance integral of the 1.3e5 space-like surface elements (not tabulated) is now the largest part and, together with the one-off patch building, sets the remaining time.
+A one-thread run of the exact route took 336 s once (a measurement disturbed by other load on the machine; 2, 4, 8 and 16 threads gave 9.5, 6.3, 4.3, 2.8 s) and is not used.
+
+Method (`include/spf/particlisation/thermal_table.hpp`): w = (mu_kin - m)/T and q = ln n(T, -mu_kin) are interpolated in Chebyshev patches of (ln T, ln rho) (14 x 14 nodes, patch width 0.1 in ln T and 1.0 in ln rho, T 1 MeV - 500 MeV, rho 1e-9 - 4 fm^-3, built lazily once per process
+and shared by the events of the process), the nucleon density is rho + exp(q) by construction, the pion density comes from a one-dimensional table in ln T, and the spline-region test compares mu_B - dw(rho) with the tabulated mu at rho -/+ (tol_rel rho + tol_abs). A patch is validated against the exact quadrature at 16 points
+between the nodes when it is built and accepted only if the errors are below 0.3 x 1e-10; elements in patches that fail (and elements outside the table) use the exact route. Narrow patches in ln T are needed because mu(T, rho) of the hot dilute gas has a singularity at an imaginary distance of about 1.6 T/m in ln T (with patches of 0.5 the hot-gas patches failed the validation).
+
+| test | what | measured | tolerance | result |
+|---|---|---|---|---|
+| R1.1 | 4000 random points T 5 - 400 MeV, rho 1e-8 - 3.5 fm^-3 | 3421 in valid patches (the remaining 579 are hot dilute points, T > 100 MeV and rho << n_pair, where the exact solve itself has a quadrature noise above 1e-10); max abs(net(mu_tab)/rho - 1) 2.68e-11; max antinucleon error / (rho + n) 3.15e-12; max abs(mu_tab - mu_exact) 1.39e-12 GeV | 1e-10 | pass |
+| R1.2 | 1500 random points T 1.2 - 4.9 MeV (spline-region test below the floor) | max abs(net/rho - 1) 1.38e-13 | 1e-10 | pass |
+| R1.3 | pion density table, 2000 points | max relative error 3.6e-13 | 1e-10 | pass |
+| R1.4 | cost per element | table 0.148 us, exact solve 25.7 us (173 x) | table faster | pass |
+| R1.5 | synthetic surface, 30000 elements (10000 space-like), tabulated against exact | 29514 elements tabulated, 486 exact; candidates per species max relative difference 3.2e-14, expected accepted numbers 3.2e-14, max abs(mu_kin difference) 9.9e-13 GeV; B_target 114 = 114, Q_target 45 = 45, spline-flagged 29960 = 29960; 20 samples in global_B_Q mode: 0 violations of B and Q | 1e-8 / 1e-9, equal | pass |
+| R1.6 | unbiasedness of the tabulated route, poisson mode, 400 samples | mean multiplicities 15.59 / 0.015 / 3.01 against expected 15.51 / 0.020 / 2.98 (0.39, 0.80, 0.36 sigma) | 4.5 sigma | pass |
+| sampler suite | existing sampler, corona and P1 tests with the tabulated default (`spf_tests -tc="B*,S24*,Spline*,Expected*,hrg*,Surface file*,spf_sample*,Rng*,Mean field*,Element*,P1*,R1*,C*"`) | 35 cases, 807 327 assertions, all pass | pass | pass (OpenMP, development machine) |
+| real event | event 0 of the pilot, 544 048 elements: tabulated against exact | expected accepted numbers 208.19412095850 / 0.0106357354843 / 73.069360377537 identical to 1e-13 relative; 366 053 of 366 053 sampled elements tabulated (0 exact), spline-flagged 289 285 = 289 285, B_integral_sampled equal, table error bound 2.2e-13; the particle lists differ (the element choice of one draw can change when a cumulative weight moves in the 14th digit) | - | statistically equal |
+
+Not done in this follow-up (see the report): the GPU-node measurements (b) because the job approval was never granted; the < 2 s per unit target is therefore not verified on the node (the arm64 development machine needs 0.73 s for the first event of a process with 8 threads).
