@@ -32,6 +32,7 @@ been measured so far.
 | WP6 | observables (moments, clumps, U_perp, phase plane), `spf_observe`, ensemble script | implemented, see `docs/validation.md` and `docs/observables.md` |
 | WP8 | linear-response library (dispersion relation, transport coefficients, G_k, Lalime), `spf_linear`, digitised Figs. 2-7 of arXiv:1007.1448 | implemented, see `docs/validation.md` (WP8); nuclear-EoS provider pending (WP2b) |
 | WP10a | switching (particlisation) surface: 4D iso-energy hypersurface finder on the GPU, initial slice, isochronous cross-check, surface file | implemented, see `docs/particlisation_format.md` and `docs/validation.md` (WP10a); the closure target 1e-3 at dx = 0.2 fm is not reached (reported) |
+| WP10d | dataset pipeline: in-place sampling in `spf_collide`, driver `tools/pipeline/run_units.py`, HDF5 dataset, OmniLearned export | implemented, see `docs/pipeline.md` and `docs/validation.md` (WP10d) |
 
 ## Build
 
@@ -67,6 +68,7 @@ config             default configuration; config/collisions: collision-run confi
 tools/sampler      high-precision reference values for the sampler tests (mpmath)
 tools/collisions   event generation, batch runs, aggregation, plots; tools/digitise_wp7.py: digitised Figs. of arXiv:1209.2462 and 1302.2956
 tools/particlisation   surface reader, closure convergence, surface census (WP10a)
+tools/pipeline        dataset pipeline: driver, HDF5 writer and reader, OmniLearned exporter, GPU job script, tests (WP10d)
 docs               plan, decisions, validation log
 ```
 
