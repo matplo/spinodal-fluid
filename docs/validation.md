@@ -1733,3 +1733,22 @@ between the nodes when it is built and accepted only if the errors are below 0.3
 | real event | event 0 of the pilot, 544 048 elements: tabulated against exact | expected accepted numbers 208.19412095850 / 0.0106357354843 / 73.069360377537 identical to 1e-13 relative; 366 053 of 366 053 sampled elements tabulated (0 exact), spline-flagged 289 285 = 289 285, B_integral_sampled equal, table error bound 2.2e-13; the particle lists differ (the element choice of one draw can change when a cumulative weight moves in the 14th digit) | - | statistically equal |
 
 Not done in this follow-up (see the report): the GPU-node measurements (b) because the job approval was never granted; the < 2 s per unit target is therefore not verified on the node (the arm64 development machine needs 0.73 s for the first event of a process with 8 threads).
+
+## v0.2.0 integration (D1 afterburner, D2 crossover EoS, D3 pipeline; 2026-12-02)
+
+Branch `integrate-v020` = main + `d1-afterburner` + `d2-crossover-eos` + `d3-pipeline` + the pipeline's built-in afterburner runner (`tools/pipeline/afterburner_hook.py`:
+with `afterburner.mode` = `full` / `decays_only` and no `afterburner.command`, `tools/afterburner/spf_afterburner.py` is called in-process; the origin flag comes from its
+provenance arrays because SMASH re-assigns particle IDs).
+
+| test | measured | result | backend |
+|---|---|---|---|
+| full suite | cuda-turing75 2/2 (spf_tests 396 s total ctest); cpu-openmp 2/2 (16 threads) | pass | CUDA, OpenMP |
+| pipeline Python tests | 7 tests OK (1 skipped: fork loader needs torch) | pass | GPU-node host |
+| throughput, 3 A GeV central, 2 EoS x eps_sw 2/3/4 x 10 states, K = 5, afterburner off (60 units) | 1 / 2 / 3 fluid runs per GPU: 255 / 389 / 433 units per hour; GPU utilisation mean 52 / 83 / 95 %; GPU memory max 9536 MiB at 3 runs; 0 failed | measured | TITAN RTX + 20 cores |
+| sampler preparation, one 3 A GeV event | exact: 12.6 s (8 threads), 6.8 s (20); tabulated: 2.6 s (8), 1.5 s (20) | measured | GPU-node host |
+| end-to-end with SMASH (mode full), 2 states x {two-phase, Maxwell, crossover}, eps_sw 4, K = 5 | 6/6 units ok, 0 failed; B_net and Q_net exact per sample; per sample p 185.6 / 182.4 / 183.8, pi- 81.1 / 82.1 / 79.9; origin after SMASH: thermal 52, corona 195, mixed/produced 380 (two-phase) | pass | CUDA + SMASH 3.4.2 |
+
+Notes: with SMASH most thermal particles interact with corona hadrons, so their origin becomes "mixed" (code 2); the origin flag therefore describes ancestry, not
+emission source, after the afterburner. Unit latency with SMASH was 34-78 s (one SMASH process per unit, first-event cost about 34 s, see D1 R1); for production,
+several units per SMASH process amortise it. The throughput above is without the afterburner; at about 40 core-s per unit the afterburner needs about 5 of the 20 cores
+at 433 units/hour.
