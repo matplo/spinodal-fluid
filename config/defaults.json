@@ -141,6 +141,8 @@
     "eps_sw_eps_s": 4.0,
     "initial_slice": "auto",
     "final_slice": "auto",
+    "sample_in_place": true,
+    "keep_surface_file": false,
     "corona": {
       "mode": "core_corona",
       "reference_eos": "table_two_phase",
@@ -192,6 +194,7 @@
     "charge_Z": 82.0,
     "charge_A": 208.0,
     "spline_policy": "use_table",
+    "mu_method": "tabulated",
     "mu_rule": "rho_matched",
     "mu_T_floor_GeV": 0.005,
     "spline_tol_rel": 0.02,

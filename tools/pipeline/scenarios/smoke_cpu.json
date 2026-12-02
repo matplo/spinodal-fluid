@@ -1,0 +1,17 @@
+{
+  "name": "smoke_cpu",
+  "energy_gev": 3.0,
+  "centrality": {"label": "central", "b_fm": 0.0, "note": "placeholder: the SMASH events of the pilot are b = 0"},
+  "eos": ["table_two_phase", "table_maxwell"],
+  "eps_sw": [3, 4],
+  "corona": "core_corona",
+  "n_samples": 3,
+  "initial_states": {"ids": [0, 1, 2]},
+  "smash": {"oscar_path": "/tmp/pilot/smash/e3/smash_data/particle_lists.oscar"},
+  "afterburner": {"mode": "off"},
+  "seed": 1,
+  "split": {"rule": "hash", "fractions": [0.7, 0.15, 0.15], "seed": 1},
+  "chunk_states": 2,
+  "spf": {"configs": ["config/collisions/common.json", "config/collisions/e3.json", "config/collisions/t_init_fixed.json"], "overrides": ["grid.dx_fm=0.4"], "block_events": 3},
+  "resources": {"gpus": [], "fluid_per_gpu": 1, "sampler_threads": 8}
+}

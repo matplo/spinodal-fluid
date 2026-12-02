@@ -34,6 +34,7 @@ been measured so far.
 | WP10a | switching (particlisation) surface: 4D iso-energy hypersurface finder on the GPU, initial slice, isochronous cross-check, surface file | implemented, see `docs/particlisation_format.md` and `docs/validation.md` (WP10a); the closure target 1e-3 at dx = 0.2 fm is not reached (reported) |
 | WP10c | SMASH as hadronic afterburner for the sampler output (`tools/afterburner/`): modes full / decays_only / off | implemented, see `docs/afterburner.md` and `docs/validation.md` (D1); start-up cache and K samples per process (R1): 5.5 core-s per sample, see D1 A5 / R1 |
 | WP11 | crossover equation of state (`eos.model = table_crossover`) and a critical-point family of the two-phase table (T_c = 120 and 107.4 MeV) | implemented, see `docs/eos_finite_T.md` (sections 7 - 9) and `docs/validation.md` (D2); the T_c = 107.4 MeV member has c_v < 0 above T_c (declared) |
+| WP10d | dataset pipeline: in-place sampling in `spf_collide`, driver `tools/pipeline/run_units.py`, HDF5 dataset, OmniLearned export | implemented, see `docs/pipeline.md` and `docs/validation.md` (WP10d) |
 
 ## Build
 
@@ -69,6 +70,7 @@ config             default configuration; config/collisions: collision-run confi
 tools/sampler      high-precision reference values for the sampler tests (mpmath)
 tools/collisions   event generation, batch runs, aggregation, plots; tools/digitise_wp7.py: digitised Figs. of arXiv:1209.2462 and 1302.2956
 tools/particlisation   surface reader, closure convergence, surface census (WP10a)
+tools/pipeline        dataset pipeline: driver, HDF5 writer and reader, OmniLearned exporter, GPU job script, tests (WP10d)
 docs               plan, decisions, validation log
 ```
 
