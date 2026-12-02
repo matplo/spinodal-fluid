@@ -788,7 +788,7 @@ TEST_CASE("T10a.7 spf_collide with particlisation: event ends when the surface i
   const std::string cmd = std::string("\"") + SPF_COLLIDE_EXE + "\" --out " + out + " --config " + SPF_SOURCE_DIR +
                           "/config/collisions/common.json ic.generator=glauber_gaussians ic.e_lab_gev=3 eos.model=table_two_phase" +
                           " eos.table_path=\"" + SPF_SOURCE_DIR + "/data/eos/test/eos_two_phase_test\"" +
-                          " grid.dx_fm=0.5 grid.Lx_fm=24 grid.Ly_fm=24 grid.Lz_fm=24 run.n_events=1 ic.max_outside_fraction=1e-3 > " + out + "/driver.log 2>&1";
+                          " grid.dx_fm=0.5 grid.Lx_fm=24 grid.Ly_fm=24 grid.Lz_fm=24 run.n_events=1 ic.max_outside_fraction=1e-3 particlisation.sample_in_place=false > " + out + "/driver.log 2>&1";
   const int st = std::system(cmd.c_str());
   REQUIRE(st == 0);
   std::ifstream sj(out + "/event_000/summary.json");

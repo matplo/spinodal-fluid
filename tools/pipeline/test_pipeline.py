@@ -229,7 +229,7 @@ class P2Resume(unittest.TestCase):
     def test_kill_and_restart(self):
         scen = {"name": "p2", "energy_gev": 3.0, "eos": ["table_two_phase", "table_maxwell"], "eps_sw": [4], "corona": "core_corona", "n_samples": 2,
                 "initial_states": {"ids": [0, 1, 2]}, "smash": {"oscar_path": os.environ["SPF_PIPELINE_OSCAR"]}, "afterburner": {"mode": "off"}, "seed": 1,
-                "chunk_states": 3, "spf": {"overrides": [os.environ.get("SPF_PIPELINE_DX", "grid.dx_fm=0.8")], "block_events": 1},
+                "chunk_states": 3, "spf": {"overrides": [os.environ.get("SPF_PIPELINE_DX", "grid.dx_fm=0.5")], "block_events": 1},
                 "resources": {"gpus": [], "fluid_per_gpu": 1, "sampler_threads": 4}}
         with tempfile.TemporaryDirectory() as d:
             sc = os.path.join(d, "s.json")
