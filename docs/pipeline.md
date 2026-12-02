@@ -41,7 +41,7 @@ different EoS or eps_sw from the same initial state are statistically independen
 
 ```sh
 cmake --preset cuda-turing75 -G Ninja && cmake --build --preset cuda-turing75          # data/eos/generated must hold the EoS tables
-python3 tools/pipeline/run_units.py my_scenario.json --work /data/run1/work --out /data/run1/dataset \
+python3 tools/pipeline/run_units.py my_scenario.json --work run1/work --out run1/dataset \
         --bin build/cuda-turing75 --gpus 0 --fluid-per-gpu 2 --sampler-threads 8 --monitor
 ```
 
