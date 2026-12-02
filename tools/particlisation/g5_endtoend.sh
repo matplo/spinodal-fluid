@@ -15,7 +15,7 @@ NS=${5:-10}
 THR=${6:-16}
 OUT=${G5_OUT:-g5_out}
 export OMP_PROC_BIND=false
-CF="--config config/collisions/common.json --config config/collisions/e3.json --config config/collisions/t_init_fixed.json"
+CF="--config config/collisions/common.json --config config/collisions/e3.json --config config/collisions/t_init_fixed.json particlisation.sample_in_place=false"
 now() { date +%s.%N; }
 mkdir -p "$OUT/timing"
 echo "eos,rule,event,wall_s,surface_bytes" > "$OUT/timing/sampling_wall.csv"

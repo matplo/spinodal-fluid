@@ -30,6 +30,7 @@ add_library(spf
   src/particlisation/species.cpp
   src/particlisation/sampler.cpp
   src/particlisation/run.cpp
+  src/particlisation/thermal_table.cpp
 )
 target_include_directories(spf PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include

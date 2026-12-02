@@ -120,6 +120,12 @@ def build_unit(edir, state_id, eos_label, eos_id, eps_sw, scenario, impact, work
            "surface_s": summary.get("particlisation", {}).get("wall_surface_s", 0), "sampling_s": smp.get("wall_s", 0),
            "afterburner_s": t_ab, "ingest_s": time.time() - t_all - t_ab, "steps": summary.get("steps", 0), "peak_rss_MB": summary.get("peak_rss_MB", 0),
            "n_elements": summary.get("particlisation", {}).get("n_elements", 0)}
+    prep = sj.get("preparation", {})
+    sec = prep.get("seconds", {})
+    tim.update({"sampler_prep_s": sj.get("seconds_preparation", 0.0), "sampler_draw_s": sj.get("seconds_sampling", 0.0),
+                "sampler_loop_wall_s": sec.get("element_loop_wall", 0.0), "sampler_mu_cpu_s": sec.get("mu_solve_thread_sum", 0.0),
+                "sampler_acceptance_cpu_s": sec.get("acceptance_thread_sum", 0.0), "sampler_tabulated": prep.get("n_elements_tabulated", 0),
+                "sampler_exact_path": prep.get("n_elements_exact_quadrature", 0), "sampler_table_error": prep.get("mu_table_max_validated_error", 0.0)})
     return events, name, attrs, tim
 
 
