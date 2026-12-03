@@ -265,18 +265,23 @@ def afterburn(sampler_dir, out_dir, cfg=None, smash=None, prefix="sampled", samp
     _, blocks = read_oscar_blocks(os.path.join(sampler_dir, prefix + ".oscar"))
     smeta = json.load(open(os.path.join(sampler_dir, prefix + ".json")))["samples"]
     table = SmashTable(c["smash_particles_file"] or (default_particles_file(smash) if smash else ""))
-    order, last_form = [], 0.0
+    order, last_form, bypass, full_in = [], 0.0, {}, {}
     for (k, kind), arr in blocks:
         if samples_subset is not None and k not in samples_subset:
             continue
-        order.append((k, arr, thermal_count(smeta[k] if k < len(smeta) else {}, len(arr))))
+        nth_k = thermal_count(smeta[k] if k < len(smeta) else {}, len(arr))
+        # SMASH's List modus accepts hadrons only: photons and leptons (|pdg| < 100) bypass the transport and are appended unchanged
+        had = np.abs(arr[:, 9].astype(np.int64)) >= 100 if len(arr) else np.zeros(0, bool)
+        bypass[k] = (arr[~had], np.flatnonzero(~had) < nth_k)
+        full_in[k] = (arr, nth_k)
+        order.append((k, arr[had], int(had[:nth_k].sum())))
         if len(arr):
             last_form = max(last_form, float(arr[:, 0].max()))
     end_time = float(c["end_time_fm"]) if c["end_time_fm"] > 0 else last_form + float(c["end_time_after_last_fm"])
     njobs = int(c["jobs"]) or max(1, (os.cpu_count() or 2) - 1)
     t_start = time.time()
     if c["mode"] == "off":
-        results = [{"k": k, "ok": True, "final": arr.copy(), "cols": COLS, "origin": {i: (0 if i < nth else 1) for i in range(len(arr))},
+        results = [{"k": k, "ok": True, "final": np.column_stack([arr[:, :10], np.arange(len(arr)), arr[:, 11:12]]), "cols": COLS, "origin": {i: (0 if i < nth else 1) for i in range(len(arr))},
                     "inter": [], "wall_smash_s": 0.0, "wall_total_s": 0.0, "rc": 0} for k, arr, nth in order]
     else:
         work = os.path.join(out_dir, "smash_work")
@@ -289,9 +294,9 @@ def afterburn(sampler_dir, out_dir, cfg=None, smash=None, prefix="sampled", samp
             results = [r for rr in ex.map(run_chunk, a_list) for r in rr]
     wall = time.time() - t_start
     final_blocks, summaries, prov = [], [], {}
-    inp = {k: (arr, nth) for k, arr, nth in order}
     for r in results:
-        k = r["k"]; arr_in, nth = inp[k]
+        k = r["k"]; arr_in, nth = full_in[k]
+        byp, byp_thermal = bypass[k]
         s = {"k": k, "ok": bool(r["ok"]), "rc": r.get("rc")}
         for key in ("log_n_error", "log_n_same_position", "log_n_unknown_pdg", "log_unformed_warning", "wall_smash_s", "wall_total_s", "log_tail", "chunk_wall_s", "chunk_n", "startup_s", "tabulations_found", "tabulations_calculated"):
             if key in r:
@@ -301,6 +306,11 @@ def afterburn(sampler_dir, out_dir, cfg=None, smash=None, prefix="sampled", samp
         if not r["ok"]:
             summaries.append(s); continue
         fin = r["final"]; cols = r["cols"]; fin12 = fin[:, :12].copy()
+        s["n_bypass"] = int(len(byp))
+        if len(byp):
+            add = byp[:, :12].copy()
+            add[:, 10] = (fin12[:, 10].max() + 1 if len(fin12) else 0) + np.arange(len(add))   # fresh ids after SMASH's
+            fin12 = np.vstack([fin12, add])
         s["final"] = {**totals(fin12), "counts": counts_by_pdg(fin12)}
         ein = s["input"]["E_on_smash_masses"]
         s["conservation"] = {"dB": s["final"]["B"] - s["input"]["B"], "dQ": s["final"]["Q"] - s["input"]["Q"],
@@ -320,7 +330,8 @@ def afterburn(sampler_dir, out_dir, cfg=None, smash=None, prefix="sampled", samp
             s["interactions"]["mean_ncoll_final_particles"] = float(fin[:, cols.index("ncoll")].mean())
         org = r.get("origin")
         if org is not None:
-            code = np.array([org.get(int(i), 3) for i in fin12[:, 10]], dtype=np.int8)
+            nb = len(byp)
+            code = np.array([org.get(int(i), 3) for i in fin12[:len(fin12) - nb, 10]] + [0 if t else 1 for t in byp_thermal], dtype=np.int8)
             s["provenance"] = {"available": True, **{f"n_{ORIGIN_NAMES[v]}": int((code == v).sum()) for v in range(4)}}
             prov[f"origin_{k}"] = code
         else:
