@@ -67,6 +67,13 @@ void resolve_eos_paths(spf::Config& cfg, const std::string& src) {
                                                                      : "eos.table_path_maxwell");
     cfg.set_from_string("eos.table_path=" + nlohmann::json(absolutise(p)).dump());
   }
+  // sampler.thermo_table_path (optional thermodynamics table of the sampler): an EoS model name (table_two_phase | table_maxwell | table_crossover) stands for
+  // eos.table_path_<two_phase | maxwell | crossover>; relative paths resolve against the source directory as well
+  std::string tp = cfg.get<std::string>("sampler.thermo_table_path");
+  if (tp == "table_two_phase") tp = cfg.get<std::string>("eos.table_path_two_phase");
+  else if (tp == "table_maxwell") tp = cfg.get<std::string>("eos.table_path_maxwell");
+  else if (tp == "table_crossover") tp = cfg.get<std::string>("eos.table_path_crossover");
+  if (!tp.empty()) cfg.set_from_string("sampler.thermo_table_path=" + nlohmann::json(absolutise(tp)).dump());
 }
 
 // Sums of the computational-frame baryon density R dV over the slabs of one axis (x, y or z).

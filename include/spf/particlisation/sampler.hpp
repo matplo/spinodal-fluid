@@ -34,6 +34,11 @@ struct SamplerOptions {
   double charge_Z = 82, charge_A = 208;
   std::uint64_t seed = 12345;
   double mean_field_K_MeV = 300, rho_s = 0.153, mN_GeV = 0.94;
+  // Optional thermodynamics table (sampler.thermo_table_path; "" = off): T and mu_B of every surface element are replaced, before any other use, by the
+  // values of this EoS table at the element's stored (eps, rho). Interpolation and range rule as the fluid's table (eos.table_interpolation, eos.extrapolate).
+  std::string thermo_table_path;
+  std::string thermo_interpolation = "bilinear";  // bilinear | bicubic
+  bool thermo_extrapolate = false;
   bool smear_position = true, sort_by_time = true;
   static SamplerOptions from_config(const Config& cfg);
 };
@@ -60,6 +65,7 @@ struct PrepReport {
   // Wall seconds of the preparation phases (parallel_wall: the element loop; mu_solve, spline_flag, densities, acceptance: summed over the threads)
   double sec_parallel_wall = 0, sec_mu_solve = 0, sec_spline_flag = 0, sec_densities = 0, sec_acceptance = 0, sec_serial = 0, sec_exact_table = 0, sec_total = 0;
   std::string mu_method = "exact";
+  nlohmann::json thermo = nlohmann::json::object();  // sampler.thermo_table_path set: path, sha256, interpolation and summary of the (T, mu_B) change; empty otherwise
   std::size_t n_tabulated = 0, n_exact_path = 0;  // elements whose mu, densities and spline flag came from the tables / from the quadrature
   double mu_table_max_error = 0;                  // validated bound of the tables used: |net(mu_tab)/rho - 1|, antinucleon density / (rho + n)
   nlohmann::json to_json() const;

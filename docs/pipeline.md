@@ -87,6 +87,24 @@ afterburner, ingestion), 1 on an error. SIGINT/SIGTERM stop the children. Chunk 
   "resources": {"gpus": [0], "fluid_per_gpu": 2, "sampler_threads": 8} }
 ```
 
+**EoS entries (S41).** An entry of `eos` is a string (as above) or an object `{"model": <fluid EoS>, "sampler_thermo_table": <table>, "label": <unique name>}`. `model` is `eos.model` of the fluid run;
+`sampler_thermo_table` (optional) makes the sampler take T and mu_B of every surface element from another EoS table (`sampler.thermo_table_path`, `docs/particlisation_format.md` Sect. 4.8): an EoS model name
+(`table_two_phase`, `table_maxwell`, `table_crossover`, resolved through `eos.table_path_<model>` like the fluid's tables) or a table stem / `.json` path (environment variables such as `$SPF_TABLES` are expanded);
+`label` names the combination (default: `model`, or `<model>_Ts_<table>` with a sampling table). Labels are unique, may contain letters, digits, `_`, `.` and `-`, and are used for unit names, seeds
+(`config_seed`), the `eos_label` column and the `configs/<label>_sw<eps>` groups, so every combination is a separate group that readers select by label. The scenario stored in the dataset has `eos` = the labels
+(as before) and `eos_entries` = the full entries (`Dataset.eos_entries()`); each config group records `eos_model`, `sampler_thermo_table`, `sampler_thermo_table_path`, `sampler_thermo_table_sha256`, and `config_used` holds
+`sampler.thermo_table_path`. String-only scenarios and existing datasets are unchanged. `smash.oscar_path` expands environment variables. The 2 x 2 design of the sampling-table test:
+
+```json
+"eos": ["table_two_phase",
+        {"model": "table_two_phase", "sampler_thermo_table": "table_crossover",  "label": "two_phase_Tcrossover"},
+        {"model": "table_crossover", "sampler_thermo_table": "table_two_phase", "label": "crossover_Ttwo_phase"},
+        "table_crossover"]
+```
+
+(`tools/pipeline/scenarios/e3_central_thermo2x2_sw4.json`: 3 A GeV central, eps_sw = 4, K = 5, afterburner full, the first 200 initial states of `$SPF_PIPELINE_OSCAR`.)
+Note that the seed of a unit follows its label, so the four combinations sample with independent random numbers.
+
 "centrality" is a placeholder: the pilot SMASH lists are central (b = 0); the impact parameter of every event is read from the OSCAR end line and stored.
 Examples: `tools/pipeline/scenarios/`.
 

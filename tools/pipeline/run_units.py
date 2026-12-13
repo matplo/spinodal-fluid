@@ -47,7 +47,9 @@ def unit_id(state, eos, eps):
 
 class Pipeline:
     def __init__(self, scen, work, out, args):
+        scen = pc.normalize_scenario(scen)  # "eos" = labels, "eos_entries" = {label, model, sampler_thermo_table}
         self.scen, self.work, self.out, self.args = scen, os.path.abspath(work), os.path.abspath(out), args
+        self.eos_entry = {e["label"]: e for e in scen["eos_entries"]}
         self.name = scen.get("name", "scenario")
         self.units_dir = os.path.abspath(args.units_dir) if args.units_dir else os.path.join(self.work, "units")
         self.raw_dir = os.path.join(self.work, "raw")
@@ -79,6 +81,8 @@ class Pipeline:
     def prepare_oscar(self):
         sm = self.scen.get("smash", {})
         path = sm.get("oscar_path")
+        if path:
+            path = os.path.expandvars(path)  # e.g. "$SPF_PIPELINE_OSCAR"
         if not path:
             g = sm["generate"]
             need = max(self.ids) + 1
@@ -132,8 +136,11 @@ class Pipeline:
         a = [os.path.join(self.bin, "spf_collide"), "--out", outdir]
         for c in cfgs:
             a += ["--config", c if os.path.isabs(c) else os.path.join(ROOT, c)]
-        model = self.scen.get("eos_models", {}).get(eos, ["eos.model=%s" % eos])
+        entry = self.eos_entry[eos]
+        model = self.scen.get("eos_models", {}).get(eos, ["eos.model=%s" % entry["model"]])
         a += list(model)
+        if entry["sampler_thermo_table"]:  # sampler.thermo_table_path: model name (-> eos.table_path_<model>) or table path; the sampler takes T, mu_B from it
+            a.append("sampler.thermo_table_path=" + json.dumps(os.path.expandvars(entry["sampler_thermo_table"])))
         a += ["ic.generator=oscar_file", "ic.oscar_path=" + self.oscar, "ic.e_lab_gev=%g" % self.scen.get("energy_gev", 3),
               "particlisation.enabled=true", "particlisation.eps_sw_eps_s=%g" % eps,
               "particlisation.corona.mode=" + self.scen.get("corona", "core_corona"),
