@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
@@ -25,17 +27,47 @@ double wtime() { return std::chrono::duration<double>(std::chrono::steady_clock:
 // sampler.thermo_table_path: replace (T, mu_B) of every element by the table's values at the stored (eps, rho). The table is read by the reader of the
 // fluid (EosTableData::load, checksum verified), evaluated on the host with the same interpolation and range rule (EosTable::T, EosTable::mu).
 // Statistics are over all elements; the energy-flux weight is eps u^0 (u.dsig), as in skipped_E_flux_pressure_neglected.
-nlohmann::json apply_thermo_table(const SamplerOptions& opt, Surface& surf) {
+// The loaded table is cached per process, keyed by (path, interpolation, extrapolate): pipeline runs construct one Sampler per event, and re-reading
+// the table each time is wasted I/O. The cache holds plain host copies (std::vector), not Kokkos views, so nothing outlives Kokkos::finalize.
+struct HostThermoTable {
+  std::vector<Real> p, T, mu, s, emin;
+  EosTable e;
+  std::string sha256;
+};
+
+std::shared_ptr<const HostThermoTable> thermo_table_cached(const SamplerOptions& opt) {
+  static std::mutex mtx;
+  static std::map<std::string, std::shared_ptr<const HostThermoTable>> cache;
+  const std::string key = opt.thermo_table_path + "|" + opt.thermo_interpolation + "|" + (opt.thermo_extrapolate ? "1" : "0");
+  std::lock_guard<std::mutex> lock(mtx);
+  auto it = cache.find(key);
+  if (it != cache.end()) return it->second;
   const TableInterp interp = parse_table_interp(opt.thermo_interpolation);
   const EosTableData d = EosTableData::load(opt.thermo_table_path);
-  auto host = [](const Kokkos::View<Real*>& v) { return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), v); };
-  const auto hp = host(d.p0), hT = host(d.T), hmu = host(d.mu), hs = host(d.s), hem = host(d.eps_min);
-  EosTable e = d.eos(interp, opt.thermo_extrapolate);
-  e.p_tab = hp.data();
-  e.T_tab = hT.data();
-  e.mu_tab = hmu.data();
-  e.s_tab = hs.data();
-  e.emin_tab = hem.data();
+  auto host = [](const Kokkos::View<Real*>& v) {
+    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), v);
+    return std::vector<Real>(m.data(), m.data() + m.extent(0));
+  };
+  auto t = std::make_shared<HostThermoTable>();
+  t->p = host(d.p0);
+  t->T = host(d.T);
+  t->mu = host(d.mu);
+  t->s = host(d.s);
+  t->emin = host(d.eps_min);
+  t->e = d.eos(interp, opt.thermo_extrapolate);
+  t->e.p_tab = t->p.data();
+  t->e.T_tab = t->T.data();
+  t->e.mu_tab = t->mu.data();
+  t->e.s_tab = t->s.data();
+  t->e.emin_tab = t->emin.data();
+  t->sha256 = d.sha256;
+  cache.emplace(key, t);
+  return t;
+}
+
+nlohmann::json apply_thermo_table(const SamplerOptions& opt, Surface& surf) {
+  const auto tab = thermo_table_cached(opt);
+  const EosTable& e = tab->e;
   const std::size_t n = surf.size();
   double sT = 0, mT = 0, sM = 0, mM = 0, sw = 0, swdT = 0;
   for (std::size_t i = 0; i < n; ++i) {
@@ -53,7 +85,7 @@ nlohmann::json apply_thermo_table(const SamplerOptions& opt, Surface& surf) {
   const double dn = n > 0 ? static_cast<double>(n) : 1.0;
   nlohmann::json j;
   j["thermo_table_path"] = opt.thermo_table_path;
-  j["thermo_table_sha256"] = d.sha256;
+  j["thermo_table_sha256"] = tab->sha256;
   j["interpolation"] = opt.thermo_interpolation;
   j["extrapolate"] = opt.thermo_extrapolate;
   j["n_elements"] = n;

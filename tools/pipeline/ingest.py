@@ -62,7 +62,8 @@ def thermo_table_info(cfg_used):
         return "", ""
     stem = p[:-5] if p.endswith(".json") else p
     try:
-        return p, json.load(open(stem + ".json")).get("sha256", "")
+        with open(stem + ".json") as f:
+            return p, json.load(f).get("sha256", "")
     except Exception:
         return p, ""
 
