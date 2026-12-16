@@ -1,5 +1,6 @@
 #include "spf/particlisation/sampler.hpp"
 
+#include "spf/eos/table.hpp"
 #include "spf/particlisation/thermal_table.hpp"
 
 #include <algorithm>
@@ -8,6 +9,8 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
@@ -20,6 +23,79 @@ namespace spf::particlisation {
 
 namespace {
 double wtime() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+// sampler.thermo_table_path: replace (T, mu_B) of every element by the table's values at the stored (eps, rho). The table is read by the reader of the
+// fluid (EosTableData::load, checksum verified), evaluated on the host with the same interpolation and range rule (EosTable::T, EosTable::mu).
+// Statistics are over all elements; the energy-flux weight is eps u^0 (u.dsig), as in skipped_E_flux_pressure_neglected.
+// The loaded table is cached per process, keyed by (path, interpolation, extrapolate): pipeline runs construct one Sampler per event, and re-reading
+// the table each time is wasted I/O. The cache holds plain host copies (std::vector), not Kokkos views, so nothing outlives Kokkos::finalize.
+struct HostThermoTable {
+  std::vector<Real> p, T, mu, s, emin;
+  EosTable e;
+  std::string sha256;
+};
+
+std::shared_ptr<const HostThermoTable> thermo_table_cached(const SamplerOptions& opt) {
+  static std::mutex mtx;
+  static std::map<std::string, std::shared_ptr<const HostThermoTable>> cache;
+  const std::string key = opt.thermo_table_path + "|" + opt.thermo_interpolation + "|" + (opt.thermo_extrapolate ? "1" : "0");
+  std::lock_guard<std::mutex> lock(mtx);
+  auto it = cache.find(key);
+  if (it != cache.end()) return it->second;
+  const TableInterp interp = parse_table_interp(opt.thermo_interpolation);
+  const EosTableData d = EosTableData::load(opt.thermo_table_path);
+  auto host = [](const Kokkos::View<Real*>& v) {
+    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), v);
+    return std::vector<Real>(m.data(), m.data() + m.extent(0));
+  };
+  auto t = std::make_shared<HostThermoTable>();
+  t->p = host(d.p0);
+  t->T = host(d.T);
+  t->mu = host(d.mu);
+  t->s = host(d.s);
+  t->emin = host(d.eps_min);
+  t->e = d.eos(interp, opt.thermo_extrapolate);
+  t->e.p_tab = t->p.data();
+  t->e.T_tab = t->T.data();
+  t->e.mu_tab = t->mu.data();
+  t->e.s_tab = t->s.data();
+  t->e.emin_tab = t->emin.data();
+  t->sha256 = d.sha256;
+  cache.emplace(key, t);
+  return t;
+}
+
+nlohmann::json apply_thermo_table(const SamplerOptions& opt, Surface& surf) {
+  const auto tab = thermo_table_cached(opt);
+  const EosTable& e = tab->e;
+  const std::size_t n = surf.size();
+  double sT = 0, mT = 0, sM = 0, mM = 0, sw = 0, swdT = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    double* r = surf.at(i);
+    const double T1 = e.T(r[kEps], r[kRho]), m1 = e.mu(r[kEps], r[kRho]);
+    const double dT = T1 - r[kTemp], dm = m1 - r[kMuB];
+    sT += std::fabs(dT); mT = std::max(mT, std::fabs(dT));
+    sM += std::fabs(dm); mM = std::max(mM, std::fabs(dm));
+    const ElementKin k = element_kinematics(r);
+    const double w = r[kEps] * r[kU] * k.d0;
+    sw += w; swdT += w * dT;
+    r[kTemp] = T1;
+    r[kMuB] = m1;
+  }
+  const double dn = n > 0 ? static_cast<double>(n) : 1.0;
+  nlohmann::json j;
+  j["thermo_table_path"] = opt.thermo_table_path;
+  j["thermo_table_sha256"] = tab->sha256;
+  j["interpolation"] = opt.thermo_interpolation;
+  j["extrapolate"] = opt.thermo_extrapolate;
+  j["n_elements"] = n;
+  j["mean_abs_dT_GeV"] = sT / dn;
+  j["max_abs_dT_GeV"] = mT;
+  j["mean_abs_dmu_B_GeV"] = sM / dn;
+  j["max_abs_dmu_B_GeV"] = mM;
+  j["energy_flux_weighted_mean_dT_GeV"] = sw != 0.0 ? swdT / sw : 0.0;
+  return j;
+}
 }  // namespace
 
 void set_threads(int n) {
@@ -64,6 +140,9 @@ SamplerOptions SamplerOptions::from_config(const Config& c) {
   o.mN_GeV = c.get<double>("sampler.nucleon_mass_GeV");
   o.smear_position = c.get<std::string>("sampler.position") == "cell_uniform";
   o.sort_by_time = c.get<bool>("sampler.sort_by_time");
+  o.thermo_table_path = c.get<std::string>("sampler.thermo_table_path");
+  o.thermo_interpolation = c.get<std::string>("eos.table_interpolation");
+  o.thermo_extrapolate = c.get<bool>("eos.extrapolate");
   return o;
 }
 
@@ -90,6 +169,7 @@ nlohmann::json PrepReport::to_json() const {
   j["B_target"] = B_target;
   j["Q_target"] = Q_target;
   j["mu_method"] = mu_method;
+  if (!thermo.empty()) j["thermo_table"] = thermo;
   j["n_elements_tabulated"] = n_tabulated;
   j["n_elements_exact_quadrature"] = n_exact_path;
   j["mu_table_max_validated_error"] = mu_table_max_error;
@@ -128,6 +208,7 @@ double Sampler::species_mu(const Species& sp, std::size_t i) const {
 
 Sampler::Sampler(const SamplerOptions& opt, Surface surf, SpeciesSet set) : opt_(opt), surf_(std::move(surf)), set_(std::move(set)) {
   mf_ = MeanField::make(opt_.rho_s, opt_.mN_GeV, opt_.mean_field_K_MeV);
+  if (!opt_.thermo_table_path.empty()) rep_.thermo = apply_thermo_table(opt_, surf_);  // before any use of T, mu_B
   const std::size_t n = surf_.size(), ns = set_.species.size();
   rep_.n_elements = n;
   const double t_prep0 = wtime();

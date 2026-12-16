@@ -207,6 +207,7 @@
     "quad_nodes": 16,
     "max_trials": 200000,
     "max_label_trials": 1000000,
-    "threads": 0
+    "threads": 0,
+    "thermo_table_path": ""
   }
 }

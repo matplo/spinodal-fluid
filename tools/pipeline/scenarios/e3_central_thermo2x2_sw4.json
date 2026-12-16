@@ -1,0 +1,69 @@
+{
+  "name": "e3_central_thermo2x2_sw4",
+  "note": "2x2 design: fluid EoS x sampling table at eps_sw = 4 eps_s. The two mixed entries change only the table from which the sampler takes T and mu_B (sampler.thermo_table_path); surface, dSigma, u, eps, rho and the conservation targets are the fluid's. Other settings as in a 3 A GeV central production scenario (K = 5, core_corona, afterburner full, seed 1, the same SMASH list; set SPF_PIPELINE_OSCAR to its OSCAR2013 file).",
+  "energy_gev": 3.0,
+  "centrality": {
+    "label": "central",
+    "b_fm": 0.0,
+    "note": "the SMASH events are b = 0"
+  },
+  "eos": [
+    "table_two_phase",
+    {
+      "model": "table_two_phase",
+      "sampler_thermo_table": "table_crossover",
+      "label": "two_phase_Tcrossover"
+    },
+    {
+      "model": "table_crossover",
+      "sampler_thermo_table": "table_two_phase",
+      "label": "crossover_Ttwo_phase"
+    },
+    "table_crossover"
+  ],
+  "eps_sw": [
+    4
+  ],
+  "corona": "core_corona",
+  "n_samples": 5,
+  "initial_states": {
+    "first": 0,
+    "n": 200
+  },
+  "smash": {
+    "oscar_path": "$SPF_PIPELINE_OSCAR"
+  },
+  "afterburner": {
+    "mode": "full"
+  },
+  "seed": 1,
+  "split": {
+    "rule": "hash",
+    "fractions": [
+      0.7,
+      0.15,
+      0.15
+    ],
+    "seed": 1
+  },
+  "chunk_states": 50,
+  "spf": {
+    "configs": [
+      "config/collisions/common.json",
+      "config/collisions/e3.json",
+      "config/collisions/t_init_fixed.json"
+    ],
+    "overrides": [],
+    "block_events": 5
+  },
+  "resources": {
+    "gpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "fluid_per_gpu": 2,
+    "sampler_threads": 8
+  }
+}

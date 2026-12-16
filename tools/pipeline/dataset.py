@@ -142,6 +142,13 @@ class Dataset:
     def __len__(self):
         return self.n_events
 
+    def eos_entries(self):
+        """Entries {label, model, sampler_thermo_table} of the scenario (older files: labels only, model = label, no sampler table)."""
+        sc = self.attrs.get("scenario") or {}
+        if sc.get("eos_entries"):
+            return list(sc["eos_entries"])
+        return [{"label": e, "model": e, "sampler_thermo_table": ""} for e in sc.get("eos", [])]
+
     def acceptance(self, **over):
         a = dict(DEFAULT_ACCEPTANCE)
         a.update(self.attrs.get("acceptance") or {})

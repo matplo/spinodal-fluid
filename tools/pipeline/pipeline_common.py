@@ -2,6 +2,8 @@
 import hashlib
 import json
 import math
+import os
+import re
 
 import numpy as np
 
@@ -163,6 +165,63 @@ def load_scenario(path):
             raise RuntimeError("YAML scenario files require PyYAML (pip install pyyaml)") from e
         return yaml.safe_load(text)
     return json.loads(text)
+
+
+# ----------------------------------------------------------------------------------------------- EoS entries (scenario key "eos")
+LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]*$")
+SAMPLER_TABLE_KEYS = {"model", "label", "sampler_thermo_table"}
+
+
+def _short(name):
+    """'table_crossover' -> 'crossover'; a path -> its file name without extension."""
+    base = os.path.basename(str(name).rstrip("/"))
+    for ext in (".json", ".bin"):
+        if base.endswith(ext):
+            base = base[:-len(ext)]
+    return re.sub(r"[^A-Za-z0-9_.\-]", "_", base[6:] if base.startswith("table_") else base)
+
+
+def normalize_eos(eos):
+    """Scenario key "eos" -> list of entries {label, model, sampler_thermo_table} (sampler_thermo_table "" = the sampler uses the fluid's table).
+
+    An entry is a string (label = EoS model name, as before) or a dict {"model": ..., "sampler_thermo_table": ..., "label": ...}: "model" is the fluid EoS
+    (key eos.model; scenario "eos_models" may still map a label to other key=value overrides), "sampler_thermo_table" the EoS whose table the sampler uses
+    for T and mu_B of every surface element (sampler.thermo_table_path; an EoS model name table_two_phase | table_maxwell | table_crossover, resolved
+    through eos.table_path_<model> like the fluid's tables, or a table stem / .json path, environment variables expanded) and "label" the unique name of
+    the combination (default: the model, or <model>_Ts_<table> with a sampling table). Labels are used in unit names, seeds and the dataset."""
+    entries, seen = [], set()
+    for e in eos:
+        if isinstance(e, str):
+            d = {"model": e}
+        elif isinstance(e, dict):
+            bad = set(e) - SAMPLER_TABLE_KEYS
+            if bad or "model" not in e:
+                raise ValueError("eos entry %r: keys must be model (required), sampler_thermo_table, label (unknown: %s)" % (e, sorted(bad)))
+            d = dict(e)
+        else:
+            raise ValueError("eos entry %r is neither a string nor an object" % (e,))
+        tab = d.get("sampler_thermo_table") or ""
+        if not isinstance(tab, str) or not isinstance(d["model"], str) or not d["model"]:
+            raise ValueError("eos entry %r: model and sampler_thermo_table must be strings" % (e,))
+        label = d.get("label") or (d["model"] if not tab else "%s_Ts_%s" % (d["model"], _short(tab)))
+        if not LABEL_RE.match(label):
+            raise ValueError("eos label %r: use letters, digits, '_', '.', '-' (the label is part of unit and file names)" % label)
+        if label in seen:
+            raise ValueError("duplicate eos label %r: every combination needs its own label" % label)
+        seen.add(label)
+        entries.append({"label": label, "model": d["model"], "sampler_thermo_table": tab})
+    if not entries:
+        raise ValueError("scenario has no eos entries")
+    return entries
+
+
+def normalize_scenario(scen):
+    """Copy of the scenario with "eos" = the list of labels (what readers of the dataset's scenario attribute expect) and "eos_entries" = the full entries."""
+    s = dict(scen)
+    entries = normalize_eos(scen["eos"])
+    s["eos_entries"] = entries
+    s["eos"] = [e["label"] for e in entries]
+    return s
 
 
 def eps_tag(eps):

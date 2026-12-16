@@ -16,6 +16,7 @@ add_executable(spf_tests
   test_collide.cpp
   test_surface.cpp
   test_sampler.cpp
+  test_sampler_thermo.cpp
   test_corona.cpp
   test_pipeline.cpp
   test_thermal_table.cpp

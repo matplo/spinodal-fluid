@@ -55,6 +55,19 @@ def table_sha256(cfg_used):
         return ""
 
 
+def thermo_table_info(cfg_used):
+    """(path, sha256 of the header) of the sampler's thermodynamics table (sampler.thermo_table_path), ("", "") when the sampler uses the fluid's table."""
+    p = cfg_used.get("config", cfg_used).get("sampler", {}).get("thermo_table_path", "") or ""
+    if not p:
+        return "", ""
+    stem = p[:-5] if p.endswith(".json") else p
+    try:
+        with open(stem + ".json") as f:
+            return p, json.load(f).get("sha256", "")
+    except Exception:
+        return p, ""
+
+
 def build_unit(edir, state_id, eos_label, eos_id, eps_sw, scenario, impact, workdir):
     """Returns (events, config_name, config_attrs, timings). Raises on a failed unit."""
     t_all = time.time()
@@ -118,7 +131,10 @@ def build_unit(edir, state_id, eos_label, eos_id, eps_sw, scenario, impact, work
         e.update(truth)
         events.append(e)
     name = "%s_sw%s" % (eos_label, pc.eps_tag(eps_sw))
-    attrs = {"config_used": cfg_used, "eos_table_sha256": table_sha256(cfg_used), "code_version": summary.get("code", {}).get("git", ""),
+    tpath, tsha = thermo_table_info(cfg_used)
+    entry = next((x for x in scenario.get("eos_entries", []) if x["label"] == eos_label), {})
+    attrs = {"config_used": cfg_used, "eos_table_sha256": table_sha256(cfg_used), "eos_model": cfg_used.get("config", cfg_used).get("eos", {}).get("model", entry.get("model", "")),
+             "sampler_thermo_table": entry.get("sampler_thermo_table", ""), "sampler_thermo_table_path": tpath, "sampler_thermo_table_sha256": tsha, "code_version": summary.get("code", {}).get("git", ""),
              "backend": summary.get("backend", ""), "sampler_seed_base": pc.config_seed(scenario.get("seed", 1), eos_label, eps_sw),
              "eos_label": eos_label, "eps_sw_eps_s": eps_sw, "afterburner": ab_info, "corona_mode": summary.get("corona", {}).get("mode", "")}
     tim = {"fluid_total_s": summary.get("wall_total_s", 0), "ic_s": summary.get("wall_ic_s", 0), "corona_s": summary.get("wall_corona_s", 0),

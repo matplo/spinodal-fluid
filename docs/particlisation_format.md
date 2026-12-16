@@ -244,6 +244,29 @@ The table's (eps, p) contain the mean field; the sampled particles carry only th
 for an isochronous box with u = gamma(1, v, 0, 0) and dSigma = (V, 0, 0, 0), Delta E = -V (w + rho w' gamma^2 v^2) and Delta P_x = -V rho w' gamma^2 v (sampled minus tabulated),
 and the baryon number is reproduced exactly. In the rest frame Delta E per baryon is -w/rho (about +32 MeV per baryon at rho_s). The pressure term is Delta p = -(rho w' - w) = w - rho w'. This is a property of the model, not of the sampler (`docs/validation.md`, B5).
 
+### 4.8 Thermodynamics table of the sampler (`sampler.thermo_table_path`, decision S41)
+
+By default the sampler uses the T and mu_B stored in the surface elements, i.e. the values of the fluid's EoS table at the element's (eps, rho) (Sect. 2.4). With `sampler.thermo_table_path` set (`""`\* = off) it
+takes them from **another** EoS table instead: before anything else in the preparation, T and mu_B of every element are replaced by the table's `EosTable::T(eps, rho)` and `EosTable::mu(eps, rho)` at the element's stored
+`eps` and `rho`. The table is read with the reader of the fluid (`EosTableData::load`, checksum verified) and evaluated with the interpolation and range rule of the fluid's table (`eos.table_interpolation`, `eos.extrapolate`
+of the same configuration); the table is used unscaled (`eos.scale_b`, `eos.scale_c` act on the fluid's pressure only). The value is a table stem or `.json` path; `spf_collide` also accepts an EoS model name
+(`table_two_phase`, `table_maxwell`, `table_crossover`, taken from `eos.table_path_two_phase`, `eos.table_path_maxwell`, `eos.table_path_crossover`), and resolves a relative path against the source directory
+like `eos.table_path`; `spf_sample` takes the path as given (relative to its working directory).
+
+Everything else is unchanged: the elements, dSigma, u, eps, rho, the conservation targets (B, Q from the flux of rho), the seeds and the corona. The replaced values enter every later use: the cold-element test (`T_min_GeV`),
+the `mu_rule` (`rho_matched` solves with the new T, `table` uses the new mu_B), the temperature floor, the spline-region flag, the tabulated mu path and the summaries of the preparation. The corona classification of
+`spf_collide` is made before the sampler with its own reference table (`particlisation.corona.reference_eos`, `reference_table_path`) and is not affected.
+
+With the fluid's own table as `thermo_table_path` the particle lists are identical to the default for a surface whose T and mu_B were evaluated by the same code (test `thermo table: the fluid's own table ...`); a fluid
+run on another backend may differ from the host evaluation in the last digit of T and mu_B, and the particle lists then agree to rounding. The default (`""`) runs no new code: outputs are bit-identical to earlier versions.
+
+`sampled.json`, `preparation.thermo_table` (only when the key is set): `thermo_table_path`, `thermo_table_sha256` (header checksum of the table's `.bin`, verified on reading), `interpolation`, `extrapolate`, `n_elements`,
+`mean_abs_dT_GeV`, `max_abs_dT_GeV`, `mean_abs_dmu_B_GeV`, `max_abs_dmu_B_GeV` (over all elements) and `energy_flux_weighted_mean_dT_GeV` (signed, weight eps u^0 (u.dSigma) as in `skipped_E_flux_pressure_neglected`).
+
+**Purpose.** The crossover and first-order tables differ in T by 0.3 - 2.9 MeV at eps = 4 eps_s and rho = 1 - 3 rho_s (identical at 2 eps_s). Whether a classifier signal between the two EoS comes from the dynamics of the fluid
+or from the thermodynamics at particlisation is decided with a 2 x 2 design, fluid EoS x sampling table; the pipeline builds it with scenario entries that carry `sampler_thermo_table` (`docs/pipeline.md`, Sect. 3,
+`tools/pipeline/scenarios/e3_central_thermo2x2_sw4.json`).
+
 ## 5. Output
 
 `<out>/<sampler.output_prefix>.oscar`: OSCAR2013 particle lists, the format read by SMASH's List modus (`#!OSCAR2013 particle_lists t x y z mass p0 px py pz pdg ID charge`, `# Units: fm fm fm fm GeV GeV GeV GeV GeV none none e`),
@@ -259,7 +282,7 @@ Failed samples are omitted from the OSCAR file and flagged in the JSON.
 ## 6. Configuration keys (block `sampler`, `config/defaults.json`; default marked \* in the decision register, `docs/decisions_spinodal.md` S24 - S30)
 
 `surface` (base path), `output_prefix`, `species`, `quantum_statistics` (true\*; false = Boltzmann), `nucleon_mass_GeV` 0.940, `pion_mass_GeV` 0.140, `mean_field_K_MeV` 300, `hrg_particles_file`, `hrg_max_mass_GeV`,
-`corona` (`append`\*, `omit`; Sect. 9.2), `conservation`, `global_method`, `charge_Z`, `charge_A`, `mu_rule` (rho_matched\*, table), `mu_T_floor_GeV` (0.005), `spline_policy`, `spline_tol_rel`, `spline_tol_abs_fm3`, `T_min_GeV`, `position`, `sort_by_time`, `n_samples`, `seed`, `quad_nodes`, `max_trials`, `max_label_trials`, `threads`.
+`corona` (`append`\*, `omit`; Sect. 9.2), `conservation`, `global_method`, `charge_Z`, `charge_A`, `mu_rule` (rho_matched\*, table), `mu_T_floor_GeV` (0.005), `thermo_table_path` (`""`\*; Sect. 4.8), `spline_policy`, `spline_tol_rel`, `spline_tol_abs_fm3`, `T_min_GeV`, `position`, `sort_by_time`, `n_samples`, `seed`, `quad_nodes`, `max_trials`, `max_label_trials`, `threads`.
 
     spf_sample --surface <base> --out <dir> [--config file] [--override file] [sampler.key=value ...]
 
